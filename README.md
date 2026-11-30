@@ -11,11 +11,16 @@ interactive **napari** editor for corrections. Built on numpy/scipy, no GPU need
 - Ladder library (curated + ApE + your own): ladder suggestion from the band pattern,
   import/export, "suggest for library" via GitHub, in-app library update
 - Edit lanes and bands directly on the image; every step is logged and replayable
-- Several gels per image (side by side and/or stacked), batch processing with the same settings
+- Several gels per image (side by side and/or stacked)
+- Batch processing; a sample sheet (Excel/CSV) gives each gel its own lanes, ladder and names;
+  compare gels through a reference sample on every gel
+- "Next band to check" walks through doubtful bands; "Mark the gel area" when the photo shows
+  the tray; exposure and edit history read from the imager's TIFF
 - Export: CSV / XLSX tables, lane profiles (CSV + PDF), annotated image, lab-book report
   (Markdown), JSON Lines log, session file
-- Figure for the lab book or a paper: movable, rotatable lane names, texts and arrows, ladder
-  sizes, dark bands on white; saved as PNG and as an editable SVG (PowerPoint, Inkscape)
+- Figure for the lab book or a paper: movable, rotatable lane names, texts and arrows with
+  their own size, colour and bold, one font; ladder sizes, dark bands on white; saved as PNG and
+  as an editable SVG (PowerPoint, Inkscape)
 
 **Windows, no command line:**
 1. Download **[autogel-main.zip](https://github.com/erikeppinger/autogel/archive/refs/heads/main.zip)**
@@ -48,6 +53,7 @@ pip install -e .[gui]                                     # developers
 autogel gui                                               # interactive
 autogel run gel.tif --lanes 20 --marker-lanes 1 20        # one gel, no GUI
 autogel batch gels/ --template gel_session.json --out results/   # many gels
+autogel batch --sheet samples.xlsx --template gel_session.json --out results/   # own layout per gel
 ```
 
 Documentation:

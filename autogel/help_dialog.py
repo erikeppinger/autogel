@@ -140,11 +140,12 @@ TOUR = [
     ("2  Lanes",
      "Type the **number of lanes** (including ladder lanes) and click **Detect lanes**. "
      "Each lane gets a box.\n\nTo correct a lane, click **lanes** in the layer list on the left "
-     "and move, resize, delete or draw boxes in the picture.", "grp_lanes"),
+     "and move, resize, delete or draw boxes in the picture.\n\nThe picture shows the tray too? "
+     "**Mark the gel area…** and drag a box around the gel.", "grp_lanes"),
     ("3  Bands",
-     "Click **Detect bands (all lanes)**. Grey boxes are bands autogel is unsure about. "
-     "**AI second opinion** double-checks the bands on your computer.\n\nCorrect bands like "
-     "lanes, in the layer **bands**.", "grp_bands"),
+     "Click **Detect bands (all lanes)**. Grey boxes are bands autogel is unsure about; "
+     "**Next band to check** takes you to them one by one. **AI second opinion** double-checks "
+     "the bands on your computer.\n\nCorrect bands like lanes, in the layer **bands**.", "grp_bands"),
     ("4  Marker",
      "Choose your **ladder** and enter the **marker lane(s)**, then click "
      "**Calibrate & quantify**. autogel then knows the size of every band, and with the amounts "
@@ -152,7 +153,8 @@ TOUR = [
      "Not sure which ladder? Try **Suggest ladder**.", "grp_marker"),
     ("5  Results",
      "**Export…** saves a table for Excel, the picture with all boxes, and a report of every step. "
-     "**Save session…** keeps your work so you can continue later.", "grp_results"),
+     "**Save session…** keeps your work so you can continue later.\n\n**Batch** analyses more "
+     "pictures; with a **sample sheet** each gel can have its own layout.", "grp_results"),
     ("6  Figure",
      "For your lab book or a talk: add **texts** and **arrows**, drag the lane names where you "
      "want them and give them an **angle**. **Preview** shows the result; **Save figure…** saves "

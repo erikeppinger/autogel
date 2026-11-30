@@ -112,6 +112,25 @@ replayable log.
 
 ## 6. Change log
 
+### 0.5.1 – 2026-11-30 – release: `develop` moved to `main`
+User decision: release the work since 0.5.0 (0.5.1.dev0 – dev2 below). What changed for users:
+- **Batch:** the Batch button works again (it did nothing in 0.5.0); a **sample sheet** gives
+  gels in one batch their own lanes, marker lanes, ladder, lane names and reference lane;
+  **comparing gels** through a reference sample on every gel (`batch_compare.csv`); a cancelled
+  batch is reported as cancelled.
+- **Bands:** **Next band to check** walks through the unsure (grey) and AI-suggested bands; the
+  band checker flags about half as many real bands as unsure; ladder lanes are no longer greyed.
+- **Pictures with the tray:** **Mark the gel area…**; glowing (saturated) wells are no longer
+  bands; found lanes never overlap.
+- **Figure for the lab book:** lane names, texts and arrows, movable and rotatable, with size,
+  colour, bold and one font; long names slanted automatically; ladder sizes; dark bands on white;
+  saved as PNG and as an SVG editable in PowerPoint or Inkscape.
+- **Rf** measured from the lower edge of the well; the report lists what the imaging device stored
+  (exposure, software, edits); warning for 16-bit files that hold only 8-bit data.
+- The window size and panel widths are remembered between starts.
+Before release: full test suite with the lab gels (195 passed), band benchmark (neutral to
+better than 0.5.0), hand tests on screen 1 (batch dialogs, gel area, figure tools).
+
 ### 0.5.1.dev2 – 2026-11-30 – branch `develop`: Rf from the well bottom, figure for the lab book
 User decisions: Rf measured from the bottom of the well (see 0.5.1.dev1); add texts, arrows and
 movable, rotatable lane names so the analysed gel becomes a presentable or publishable figure,

@@ -6,6 +6,7 @@ correct anything it got wrong. It exports:
 - tables of band intensities, sizes and (optionally) DNA amounts
 - an intensity profile for every lane
 - a complete log that can replay the analysis exactly
+- a figure for the lab book or a publication (PNG and editable SVG)
 
 It runs on an ordinary office PC or an old laptop. It needs no GPU, and a typical gel uses a few
 hundred MB of RAM.
@@ -140,7 +141,7 @@ back to the default at the next start. (As a plugin inside napari, napari manage
 **Easy / Expert mode** (switch at the top of the panel; your choice is remembered):
 - **Easy** shows only the essential steps: open the image (with **Rotate 90°** and the flip
   buttons), set the lane count, detect lanes and bands, choose the ladder and marker lanes,
-  quantify, and export.
+  quantify, export, batch, and make the figure.
 - **Expert** adds:
   - skew and dark-band (invert) controls
   - background and detection settings
@@ -535,7 +536,7 @@ Section **6  Figure for the lab book** turns the analysed gel into a presentable
 
 ---
 
-## 4. Batch: many gels with the same settings
+## 4. Batch: many gels at once
 
 **In the GUI:**
 1. Analyse one gel completely: lane count, gel rows, ladder, marker lanes, size range, and any
@@ -633,7 +634,8 @@ Options of `run`:
 | `ai_support` | after *AI second opinion*: True if the network confirms the band |
 | `volume_<channel>` | with several channels/images: the band's volume in each of them |
 | `band_group`, `group_size` | the same band across lanes (see 3.5) |
-| `is_loading_control`, `lc_signal`, `normalised`, `fold_change` | Western-blot normalisation (see 3.5) |
+| `is_loading_control`, `lc_signal`, `normalised` | Western-blot normalisation (see 3.5) |
+| `fold_change` | with a reference lane: the band relative to the same band in that lane (normalised value, or volume without normalisation; see 3.5) |
 | `est_mass_ng`, `mass_out_of_range` | from the ladder mass curve. *Out of range* = outside the ladder masses |
 | `mass_size_corrected` | True if the size-dependent response at this band's size was used (False: size unknown, average response) |
 | `conc_ng_per_ul` | `est_mass_ng / µl loaded` |
@@ -654,9 +656,11 @@ Options of `run`:
 
 | Gels | autogel finds | of its detections are outlined bands |
 |---|---|---|
-| ladder test gels | 85 % of the bands | 81 % |
-| routine lab gels (JPEG) | 81 % | 45 % |
+| ladder test gels | 92 % of the bands | 87 % |
+| routine lab gels (JPEG) | 84 % | 50 % |
 | gels from five other labs (incl. 5 images with gels side by side) | 83 % | 38 % |
+
+(Version 0.5.1, lane count given. The band checker marks the doubtful ones in grey; see 3.3.)
 
 - The automatic 90° decision was wrong on 1 of 95 images (version 0.3.0: 4), and that image
   got the *Lane direction uncertain* warning. Check that the lanes run top to bottom and click
@@ -697,5 +701,10 @@ Options of `run`:
 | Lanes are drawn bent although they are straight | Untick *follow curved lanes* (Expert), or drag the lane back |
 | Two gels in one image, lanes look wrong | Set **gels side by side** or **gel rows (combs)** to 2 and check the green split line |
 | Lanes run across the screen / bands look like vertical streaks | **Rotate 90°**: heavily smeared samples can fool the automatic orientation |
+| Tray edges or wells found as bands | **Mark the gel area…** (section 3.2): drag a box around the gel, wells inside, tray edges outside |
+| Many grey (doubtful) bands | **Next band to check ▸** visits them one by one, most doubtful first |
 | Many gels to do | Use **Batch** (section 4) with one finished gel as the template |
+| Gels in one batch have different layouts | **Make sample sheet…** / **Batch with sample sheet…** (section 4) |
+| Lane names overlap on the figure | They are slanted automatically when long; otherwise set an **angle** or a smaller **size** (section 3.8) |
+| Panels open at the wrong size or place | **Help ▸ Reset window layout**, then start autogel again |
 | GUI does not start on an old PC | Use the command line, or update the graphics driver (napari needs OpenGL 2.1) |

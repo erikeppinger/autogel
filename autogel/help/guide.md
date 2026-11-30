@@ -10,6 +10,7 @@ You go through the panel on the right from top to bottom:
 3. **Bands** – autogel marks the bands
 4. **Marker** – tell autogel which lane holds your ladder
 5. **Results** – save the table and the picture
+6. **Figure** – a clean picture for your lab book or a talk, with names, texts and arrows
 
 You can correct anything autogel did, directly in the picture. Nothing is changed in your
 original file.
