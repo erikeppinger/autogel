@@ -55,6 +55,9 @@ bands in the dark) can be combined with **Add image…**.
   example a narrow ladder lane next to wide sample lanes.
 - **Two gels in one picture** (side by side or one above the other): set **gels side by side**
   or **gel rows** first.
+- **The picture also shows the tray?** Its edges can be mistaken for wells or bands. Click
+  **Mark the gel area…** and drag a box around the gel itself, with the wells inside and the
+  tray edges outside. autogel then looks for lanes and bands only in that box.
 
 **To correct a lane:** click **lanes** in the layer list on the left, then use the arrow tool to
 move or resize a box, the delete key to remove it, or the rectangle tool to draw a new one.
@@ -129,6 +132,7 @@ gels side by side in one table (page *compare across gels* of the batch's Excel 
 | Lanes run sideways | Click **Rotate 90°** |
 | Too many or too few lanes | Type the right **number of lanes** and click **Detect lanes** again, or correct the boxes by hand |
 | Lanes have the wrong width | Resize the boxes by hand (layer **lanes**, arrow tool) |
+| Tray edges or wells marked as bands | Click **Mark the gel area…** and drag a box around the gel only |
 | Spots or dust found as bands | Delete them (layer **bands**), or in Expert mode raise **min. height vs. gel** to ignore weak bands |
 | A faint band is missing | Draw it (layer **bands**, rectangle tool), or try **AI second opinion** |
 | Many grey boxes | Click **Next band to check ▸** and go through them one by one |

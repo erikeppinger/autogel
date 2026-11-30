@@ -187,6 +187,16 @@ The **autogel** panel on the right guides you from top to bottom.
    - On photographed Western-blot films it clearly improved agreement with the authors'
      measurements. On ordinary gel photos it helps some and hurts others (it can cut off part of
      a gel), which is why it is off by default.
+   - **Mark the gel area…** (both modes) sets the region by hand: click it, then drag a box
+     around the gel itself (wells inside, tray edges outside). Lanes and bands are detected again
+     inside the box. Use it when the photo shows the casting tray: its rims and bottom edge run
+     straight across the picture and can be taken for wells or for bands in every lane. No
+     automatic rule tried could tell a tray rim above glowing wells from a faint well above bright
+     ladder bands without cutting real bands on other gels (benchmark, lab book 0.5.1.dev1, D34).
+   - Wells that glow so strongly that they are saturated (overloaded samples) are not detected
+     as bands: the lane then starts below the glow. Ordinary wells keep the lane start at their
+     brightest row (following them down ran into bands right under the well).
+   - Lanes found automatically never overlap; where two would, both end halfway between them.
    - Very large images (over 25 megapixels, e.g. print-resolution figure scans) are analysed at
      reduced resolution to save memory; a note says so. Relative values are unaffected.
 

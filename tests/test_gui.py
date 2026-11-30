@@ -532,6 +532,25 @@ def test_sample_sheet_buttons(ui, tmp_path):
     assert not (tmp_path / "out2").exists()
 
 
+def test_mark_gel_area(ui):
+    # user report: tray edges taken for wells and bands; the fix is a box around the gel
+    w, v, msgs, tmp = ui
+    ready(w)
+    assert w.btn_gel_area.isVisibleTo(w)                  # Easy mode too
+    rl = v.layers["analysed region"]
+    rl.add_rectangles([np.array([[0, 0], [0, 999], [1199, 999], [1199, 0]], float)])   # an old box
+    pump(1.5)
+    w.btn_gel_area.click()
+    assert v.layers.selection.active is rl and rl.mode == "add_rectangle" and len(rl.data) == 0
+    assert "Drag a box around the gel" in w.lbl_status.text()
+    rl.add_rectangles([np.array([[30, 60], [30, 960], [1150, 960], [1150, 60]], float)])
+    pump(1.5)                                              # edits apply after a short pause
+    assert [round(x) for x in w.ga.params.crop] == [30, 1150, 60, 960]
+    assert len(w.ga.lanes) == 10 and all(l.y0 >= 30 and l.y1 <= 1150 for l in w.ga.lanes)
+    assert all(l.x0 >= 60 and l.x1 <= 960 for l in w.ga.lanes) and w.ga.bands
+    assert rl.mode == "pan_zoom"
+
+
 def test_next_band_to_check(ui):
     w, v, msgs, tmp = ui
     ready(w)

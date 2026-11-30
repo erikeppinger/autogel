@@ -75,6 +75,7 @@ replayable log.
 | D29 | Marker bands paired with the ladder by local alignment (spacing and brightness per ng change smoothly step to step), classic search kept where clearly smoother; no ladder-guided band splitting/adding | Real ladder lanes: wells, dye front, merged pairs and misses occur together; a global curve bends around them. Splitting/adding bands gave no net gain |
 | D32 | Batch layouts per gel through a sample sheet (Excel/CSV, one row per gel, empty cell = template); gels compared through a reference sample on every gel (`fold_change`, matched by size across gels) | The same-layout rule was the main batch limit; an automatic lane-count check gave 1 false alarm in 5 gels. Dividing each gel by its own reference cancels staining and exposure differences without guessing |
 | D33 | Band checker knows the distance to the wells and to the lane end; grey marking and "Next band to check" leave marker lanes out | Most false boxes on the training gels sit above or below every real band (wells, dye front, gel edge). A hard position rule would cut real bands: they overlap. As model features they halve the real bands wrongly flagged at the same precision |
+| D34 | Tray in the picture: the user marks the gel area (one button); automatically only saturated wells are followed down and found lanes never overlap | Every automatic rule to tell a tray rim above glowing wells from a faint well above bright ladder bands (gap brightness, outer margins, block height) cut real bands on other gels (up to 18 of 54) |
 
 ## 4. Test material
 
@@ -109,6 +110,61 @@ replayable log.
 ---
 
 ## 6. Change log
+
+### 0.5.1.dev1 – 2026-11-30 – branch `develop`: user report – tray edges and wells as bands
+User report (lab colleague, gel photo 2592 × 1944 px, 16-bit, 10 lanes, ladder in 1 and 10): the
+photo shows the casting tray; its bottom edge and the wells were detected as bands in every lane;
+lanes 7 and 8 overlapped; the program reacted slowly to scrolling and to typing in fields.
+
+**Cause**
+- The well finder takes the topmost clear peak in the top 20 % of the gel. Here that was the
+  tray's top rim (row 129); the wells (rows 230–330, glowing and saturated in 8 of 10 lanes) lay
+  inside the lanes and became bands. The lanes ran to the bottom of the picture, through the tray
+  wall (rows 1810–1900): 3–4 "bands" in every lane, empty lanes included.
+- Lanes 7 and 8: their wells are closer than the others (about 120 px instead of 142); every lane
+  got the same width, so the two overlapped.
+
+**Tried and dropped (benchmark: GelGenie gels with hand-drawn bands)**
+- Well row = topmost peak that is brighter in the lanes than in the gaps between them: on many
+  real gels the wells glow across the gaps too (gap/lane ratio about 1); ladder gels lost 6 points
+  of recall (bright ladder bands below a faint well were taken for the well).
+- Narrowed versions (lower candidate only if twice as bright; plus one block >= 3 % of the
+  height; outer margins instead of gaps): still fired on 9 of 208 gels, cutting up to 18 of 54
+  real bands (another lab's gels) or 5 of 20.
+- Drop a band when the gaps beside it are as bright (tray edges, streaks): as a rule it removes
+  16–58 % of false boxes but 3–20 % of real ones (bands spill into narrow gaps). "Same row in 80 %
+  of the lanes and bright in the gaps, near a lane end": 7 % of false boxes for 0.1 % of real ones
+  on the training gels, but 2–3 % of real ones on the test gels. Not used.
+- Following every well down to its end: external and nathan gels −2.4 / −2.2 points of recall.
+
+**Kept**
+- **Mark the gel area…** (Lanes section, both modes): selects the existing *analysed region*
+  layer in rectangle mode and says what to do; the drawn box re-detects lanes and bands inside it
+  and the drawing tool switches off. On the user's gel: 0 bands above row 340 or below 1790
+  (before 46 and 37), ladder lanes 19 and 18 bands, lanes 7/8 no longer overlap.
+- Saturated wells (saturated pixels in at least half of the lanes within the well's glow): the
+  lane starts below the glow (at most 10 % of the gel height down). Ordinary wells keep the old
+  start (the well's brightest row).
+- Lanes found automatically never overlap: where two would, both end 2 px apart halfway between
+  their centres.
+- Benchmark old → new (recall / precision): ladder gels 0.924 / 0.870 → 0.924 / 0.871; nathan
+  0.824 / 0.493 → **0.838** / 0.496; external 0.835 / 0.377 → 0.830 / 0.377.
+
+**Rf origin (user question):** the usual references measure from where the sample enters the gel
+– Bio-Rad (Bulletin 3133, Electrophoresis Guide): top of the resolving gel to the band, divided by
+the dye front; agarose lab manuals: bottom of the well to the middle of the band. No source found
+for the well's midpoint. autogel measures from the well row found (its brightest row; below the
+glow for saturated wells) and divides by the lane length, not the dye front. Sizes and amounts
+do not depend on it (ladder in the same gel); `rf` and grouping without a ladder do. Decision on
+the convention pending.
+
+**Slowness:** not reproduced. With the user's picture in the real panel: 20 lane-count edits
+0.3 s in total, zooming and scrolling the panel instant, no panel code running while idle. Asked
+for the colleague's computer details (laptop? memory? Remote Desktop?).
+
+**Checked:** ruff clean; new tests (saturated wells not bands and fail on the old code, ordinary
+wells keep their start, lanes never overlap, the button draws a box and re-detects); full suite:
+188 passed with the lab gels.
 
 ### 0.5.1.dev0 – 2026-11-20 – branch `develop`: batch fix, bands to check, sample sheet, comparing gels
 User request: test the batch file dialogs in the GUI, then develop the improvements proposed after

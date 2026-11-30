@@ -390,6 +390,13 @@ class AutogelWidget(QWidget):
                                  "region is shown as a rectangle (layer 'analysed region'); drag or resize it "
                                  "to set it by hand.")
         f.addRow(self.chk_crop)
+        b = QPushButton("Mark the gel area…")
+        b.setToolTip("When the picture also shows the tray, its edges can be taken for wells or bands. "
+                     "Click, then drag a box around the gel itself (wells included, tray edges outside). "
+                     "Lanes and bands are then found only inside the box.")
+        b.clicked.connect(lambda: self.mark_gel_area())
+        self.btn_gel_area = b
+        f.addRow(b)
         b = QPushButton("Detect lanes")
         b.clicked.connect(self.detect_lanes)
         f.addRow(b)
@@ -1084,6 +1091,24 @@ class AutogelWidget(QWidget):
         self.quantify(silent=True)
 
     # ------------------------------------------------------------- edits
+    def mark_gel_area(self):
+        """Let the user drag a box around the gel; lanes and bands are then searched only there
+        (the box is the 'analysed region'; drawing it re-detects lanes and bands)."""
+        if not self._need() or "analysed region" not in self.viewer.layers:
+            return
+        rl = self.viewer.layers["analysed region"]
+        self._updating = True              # clearing the old box is not an edit
+        try:
+            rl.data = []
+        finally:
+            self._updating = False
+        self.viewer.layers.selection.active = rl
+        rl.mode = "add_rectangle"
+        msg = ("Drag a box around the gel itself: wells inside, tray edges outside. "
+               "autogel then finds the lanes and bands only in the box.")
+        self.lbl_status.setText("▸ " + msg)
+        self._info(msg)
+
     def _schedule(self, which):
         if self._updating or self.ga is None:
             return
@@ -1134,6 +1159,9 @@ class AutogelWidget(QWidget):
                     self.ga.detect_lanes()
                     self.ga.detect_bands()
                 lanes_changed = True
+                rl = self.viewer.layers["analysed region"]
+                if rl.mode == "add_rectangle":       # one box is enough: back to normal viewing
+                    rl.mode = "pan_zoom"
             elif new is None and self.ga.params.crop:
                 self.ga.set_crop(None, reason="region deleted in viewer")
                 lanes_changed = True

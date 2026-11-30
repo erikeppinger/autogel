@@ -30,6 +30,7 @@ DECONV_MIN_R2 = 0.97            # touching bands: peak fit used only when it exp
 SHOULDER_MIN_SHARE = 0.2
 # curved lanes: a traced bend is applied only above this fraction of the lane width
 BEND_MIN_FRAC = 0.15
+WELL_END_MAX = 0.1             # saturated (glowing) wells: lane starts below them, at most this far down
 SHOULDER_D2_SNR = 6.0
 
 
@@ -307,6 +308,23 @@ def _lanes_from_blobs(bl: list, n: int | None = None) -> list[tuple[float, float
     return [(x, w) for x, w, _ in res]
 
 
+def _no_overlap(cand: list[tuple[float, float]], gap: float = 2.0) -> list[tuple[float, float]]:
+    """Automatic lanes (centre, width) trimmed so neighbours never overlap: where two would,
+    both end ``gap`` px apart halfway between their centres. Otherwise a band near the shared
+    edge is measured in both lanes."""
+    out = [list(c) for c in sorted(cand)]
+    for a, b in zip(out, out[1:]):
+        if a[0] + a[1] / 2 > b[0] - b[1] / 2 - gap:
+            m = (a[0] + b[0]) / 2
+            a0, b1 = a[0] - a[1] / 2, b[0] + b[1] / 2
+            a1, b0 = m - gap / 2, m + gap / 2
+            if a1 - a0 < 3 or b1 - b0 < 3:
+                continue                                 # degenerate: leave as is
+            a[:] = [(a0 + a1) / 2, a1 - a0]
+            b[:] = [(b0 + b1) / 2, b1 - b0]
+    return [(float(x), float(w)) for x, w in out]
+
+
 def _lane_fit_score(lanes: list[tuple[float, float]], bl: list) -> float:
     """How well lanes (centre, width) explain the band blobs: each blob counts with the share of
     its width covered by the lane holding its centre; blobs side by side in the same row of one
@@ -499,9 +517,10 @@ class GelAnalysis:
                     if from_bands and (self.params.lane_method == "bands" or
                                        _lane_fit_score(from_bands, bl) > _lane_fit_score(cand, bl) + 0.02):
                         cand, how = from_bands, "from the bands"
+                cand = _no_overlap(cand)
                 peaks = [x for x, _ in cand]
                 well = ra + self._find_well(a[ra:rb, ca:cb], peaks, float(np.median([w for _, w in cand]))
-                                            if cand else width)
+                                            if cand else width, sat=self.gel.raw_max[ra:rb, ca:cb])
                 y0 = max(float(ra), well - 10)
                 y1 = float(rb - 1 - (int(H * .005) if t == len(tiers) - 1 and rb == H else 2))
                 prefix = chr(65 + t * len(columns) + col) if n_gels > 1 else ""
@@ -673,7 +692,7 @@ class GelAnalysis:
                   f"{self.params.n_columns} gels side by side, split at column(s) "
                   + ", ".join(f"{c:.0f}" for c in self.params.column_splits))
 
-    def _find_well(self, a: np.ndarray, peaks, width) -> float:
+    def _find_well(self, a: np.ndarray, peaks, width, sat: np.ndarray | None = None) -> float:
         """Well row inside one gel row: every lane has a well, only some have bands -> median
         over lanes, then the TOPMOST clear peak in the top 20 % (not the strongest one)."""
         H = a.shape[0]
@@ -697,7 +716,23 @@ class GelAnalysis:
         if len(pk):
             thr = max(noise, 0.15 * pr["prominences"].max())
             good = [k for k, pp in zip(pk, pr["prominences"]) if pp > thr]
-        return float(g0 + good[0]) if good else float(g0 + int(H * .01))
+        if not good:
+            return float(g0 + int(H * .01))
+        k = good[0]
+        # Wells glowing so strongly that they are saturated (overloaded samples) are tall: the
+        # lane then starts below the glow, which would otherwise be found as bands. Only then:
+        # following ordinary wells down ran into bands right under them (benchmark -2 points).
+        base = float(np.percentile(rowp, 20))
+        cut = base + 0.3 * (rowp[k] - base)
+        end = k
+        while end + 1 < len(rowp) and rowp[end + 1] > cut and end - k < WELL_END_MAX * H:
+            end += 1
+        if sat is not None and end > k and len(peaks):
+            rows = sat[g0 + k: g0 + end + 1]
+            n_sat = sum(bool(rows[:, max(0, int(p - width / 2)): int(p + width / 2) + 1].any()) for p in peaks)
+            if n_sat >= 0.5 * len(peaks):
+                return float(g0 + end)
+        return float(g0 + k)
 
     def tier_bounds(self) -> list[tuple[int, int]]:
         """Row ranges of the gel rows. Manual split rows win; otherwise they are searched."""

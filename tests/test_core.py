@@ -856,3 +856,42 @@ def test_16_bit_picture_converted_from_8_bit_is_flagged(tmp_path, gel):
     assert any("holds only" in x and "converted from an 8-bit picture" in x for x in w)
     ga = GelAnalysis(str(p), Params())
     assert any("converted from an 8-bit" in x for x in ga.gel.warnings)
+
+
+def test_tall_glowing_wells_are_not_bands(tmp_path):
+    # user report: overloaded wells glowing over ~5 % of the picture were found as bands
+    lanes = standard_lanes()
+    path = make_gel(str(tmp_path / "g.tif"), lanes=lanes)
+    img = tifffile.imread(path).astype(float)
+    for k in range(10):                                   # glowing, saturated wells, 60 px tall
+        xc = 140 + k * 80
+        img[60:120, xc - 25: xc + 25] = 65535                # saturated glow
+    tifffile.imwrite(path, np.clip(img, 0, 65535).astype(np.uint16))
+    ga = GelAnalysis(path, Params(n_lanes=10))
+    ga.detect_lanes()
+    ga.detect_bands()
+    assert min(l.y0 for l in ga.lanes) + 10 >= 115          # the lane starts below the glowing well
+    assert not [b for b in ga.bands if b.y < 125]
+    sample = [b for b in ga.bands if b.lane == 4]
+    assert len(sample) == 2                                # the two real sample bands remain
+
+
+def test_found_lanes_never_overlap():
+    from autogel.analysis import _no_overlap
+    out = _no_overlap([(100.0, 50.0), (140.0, 50.0), (300.0, 50.0)])
+    (x1, w1), (x2, w2), (x3, w3) = out
+    assert x1 + w1 / 2 <= x2 - w2 / 2 - 1.9                # 2 px apart, halfway between the centres
+    assert x1 - w1 / 2 == pytest.approx(75) and x2 + w2 / 2 == pytest.approx(165)
+    assert (x3, w3) == (300.0, 50.0)                       # lanes that did not touch stay as they were
+    (a, wa), (b, wb) = _no_overlap([(100.0, 50.0), (101.0, 50.0)])      # nearly on top of each other
+    assert a + wa / 2 < b - wb / 2 and wa >= 3 and wb >= 3
+
+
+def test_ordinary_wells_keep_the_lane_start(tmp_path):
+    # following an unsaturated well down ran into bands right under it (benchmark -2 points)
+    lanes = standard_lanes()
+    lanes[4] = [(78.0, 6000, 4), (y_for_size(800), 3000, 5)]   # a band right below the well
+    path = make_gel(str(tmp_path / "g.tif"), lanes=lanes)
+    ga = GelAnalysis(path, Params(n_lanes=10))
+    ga.detect_lanes()
+    assert min(l.y0 for l in ga.lanes) + 10 <= 66                # starts at the well (row 60)
