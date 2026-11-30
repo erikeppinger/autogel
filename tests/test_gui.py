@@ -5,6 +5,7 @@ are answered automatically. Skipped if napari/Qt are not installed.
 """
 import os
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -549,6 +550,154 @@ def test_mark_gel_area(ui):
     assert len(w.ga.lanes) == 10 and all(l.y0 >= 30 and l.y1 <= 1150 for l in w.ga.lanes)
     assert all(l.x0 >= 60 and l.x1 <= 960 for l in w.ga.lanes) and w.ga.bands
     assert rl.mode == "pan_zoom"
+
+
+def test_figure_tools(ui, tmp_path):
+    # user request: texts, arrows, movable and rotatable lane names; PNG + editable SVG
+    w, v, msgs, tmp = ui
+    ready(w)
+    lab, arr = v.layers["figure labels"], v.layers["figure arrows"]
+    assert not lab.visible                                 # out of the way until used
+    w.ed_fig_text.setText("PCR product")
+    w.btn_fig_text.click()
+    assert lab.visible and v.layers.selection.active is lab
+    assert [a["text"] for a in w.ga.annotations if a["kind"] == "text"] == ["PCR product"]
+    assert len(lab.data) == 11                             # 10 lane names + the text
+    # drag lane 3's name and rotate it (select, then the angle field)
+    k = next(i for i in range(len(lab.data)) if lab.features["kind"].iloc[i] == "lane"
+             and lab.features["lane"].iloc[i] == 2)
+    d = np.array(lab.data)
+    d[k] = d[k] + [-30, 15]
+    lab.data = d
+    pump(1.5)
+    lab.selected_data = {k}
+    w.sp_fig_angle.setValue(90)
+    placed = [a for a in w.ga.annotations if a["kind"] == "lane"]
+    assert len(placed) == 1 and placed[0]["lane"] == 2 and placed[0]["angle"] == 90
+    # delete lane 5's name: hidden on the figure
+    k5 = next(i for i in range(len(lab.data)) if lab.features["kind"].iloc[i] == "lane"
+              and lab.features["lane"].iloc[i] == 4)
+    lab.selected_data = {k5}
+    lab.remove_selected()
+    pump(1.5)
+    assert any(a["kind"] == "lane" and a["lane"] == 4 and a.get("hidden") for a in w.ga.annotations)
+    # arrow: the button switches to drawing; one drawn line becomes an arrow
+    w.btn_fig_arrow.click()
+    assert v.layers.selection.active is arr and arr.mode == "add_line"
+    arr.add_lines([np.array([[700, 600], [560, 420]], float)])
+    pump(1.5)
+    a = [x for x in w.ga.annotations if x["kind"] == "arrow"]
+    assert len(a) == 1 and (a[0]["x1"], a[0]["y1"]) == (420, 560) and arr.mode == "select"
+    # preview and save
+    dlg = w.btn_fig_preview.click() or w._preview
+    assert dlg.isVisible()
+    dlg.close()
+    out = str(tmp_path / "fig.png")
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (out[:-4], "")))
+    try:
+        w.btn_fig_save.click()
+    finally:
+        monkey.undo()
+    assert os.path.exists(out) and os.path.exists(out[:-4] + ".svg")
+    assert any("Figure saved" in m[1] for m in msgs)
+    # the notes are part of the session
+    w.ga.save_session(str(tmp_path / "s.json"))
+    import json
+    kinds = sorted(a["kind"] for a in json.loads(Path(tmp_path / "s.json").read_text(encoding="utf-8"))["annotations"])
+    assert kinds == ["arrow", "lane", "lane", "text"]          # moved + hidden lane name, text, arrow
+
+
+def test_figure_label_style_controls(ui):
+    # user request: size, colour, bold per label; one font for the figure
+    w, v, msgs, tmp = ui
+    ready(w)
+    w.ed_fig_text.setText("note")
+    w.btn_fig_text.click()
+    lab, arr = v.layers["figure labels"], v.layers["figure arrows"]
+    # select lane 2's name: the controls show its (default) style
+    k = next(i for i in range(len(lab.data)) if lab.features["kind"].iloc[i] == "lane"
+             and lab.features["lane"].iloc[i] == 1)
+    v.layers.selection.active = lab
+    lab.selected_data = {k}
+    w._figure_label_selected()
+    assert w.sp_fig_lsize.value() == 1.0 and w.cb_fig_color.currentText() == "automatic"
+    w.sp_fig_lsize.setValue(1.5)
+    w.cb_fig_color.setCurrentText("blue")
+    w.chk_fig_bold.setChecked(True)
+    lane2 = [a for a in w.ga.annotations if a["kind"] == "lane" and a["lane"] == 1]
+    assert lane2 and lane2[0]["size"] == 1.5 and lane2[0]["color"] == "#0072B2" and lane2[0]["bold"]
+    # the text keeps its own (default) style
+    note = next(a for a in w.ga.annotations if a["kind"] == "text")
+    assert "color" not in note and "size" not in note
+    # a new text takes the current controls
+    w.ed_fig_text.setText("second")
+    w.btn_fig_text.click()
+    second = next(a for a in w.ga.annotations if a.get("text") == "second")
+    assert second["size"] == 1.5 and second["color"] == "#0072B2" and second["bold"]
+    # arrow colour
+    w.btn_fig_arrow.click()
+    arr.add_lines([np.array([[700, 600], [560, 420]], float)])
+    pump(1.5)
+    v.layers.selection.active = arr
+    arr.selected_data = {0}
+    w.cb_fig_color.setCurrentText("green")
+    assert next(a for a in w.ga.annotations if a["kind"] == "arrow")["color"] == "#009E73"
+    # font for the whole figure
+    assert w.cb_fig_font.count() >= 1 and w._fig_options().font == w.cb_fig_font.currentText()
+
+
+def test_window_layout_is_remembered():
+    # user request: panel widths had to be adjusted at every start
+    from qtpy.QtCore import QSettings, Qt
+
+    from autogel import napari_widget as nw
+    s = QSettings("autogel", "autogel")
+    keep = {k: s.value(k) for k in nw.LAYOUT_KEYS}           # the user's own layout stays untouched
+    msgs = []
+    orig = QMessageBox.information
+    QMessageBox.information = staticmethod(lambda *a, **k: msgs.append(a))
+    try:
+        nw.clear_layout()
+
+        def open_window():
+            v = napari.Viewer(show=True)
+            w = nw.AutogelWidget(v)
+            dock = v.window.add_dock_widget(w, name="autogel", area="right")
+            win = v.window._qt_window
+            restored = nw.restore_layout(win)
+            win.installEventFilter(nw._LayoutSaver(win, w))
+            pump(0.5)
+            return v, w, win, dock, restored
+
+        v, w, win, dock, restored = open_window()
+        assert not restored                                  # nothing saved yet: napari's default
+        win.showNormal()
+        win.resize(1300, 900)
+        pump(0.3)
+        win.resizeDocks([dock], [760], Qt.Orientation.Horizontal)
+        pump(0.5)
+        width = dock.width()
+        assert width >= 700
+        w.shutdown()
+        v.close()                                            # closing saves the layout
+        pump(0.5)
+        assert s.value(nw.LAYOUT_KEYS[1]) is not None
+        v, w, win, dock, restored = open_window()
+        assert restored and abs(dock.width() - width) <= 10 and abs(win.width() - 1300) <= 10
+        w.reset_layout()                                     # Help > Reset window layout
+        assert s.value(nw.LAYOUT_KEYS[1]) is None and msgs
+        w.shutdown()
+        v.close()                                            # ... and nothing is saved on closing
+        pump(0.5)
+        assert s.value(nw.LAYOUT_KEYS[1]) is None
+    finally:
+        QMessageBox.information = orig
+        for k, val in keep.items():
+            if val is None:
+                s.remove(k)
+            else:
+                s.setValue(k, val)
 
 
 def test_next_band_to_check(ui):

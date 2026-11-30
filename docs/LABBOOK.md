@@ -76,6 +76,7 @@ replayable log.
 | D32 | Batch layouts per gel through a sample sheet (Excel/CSV, one row per gel, empty cell = template); gels compared through a reference sample on every gel (`fold_change`, matched by size across gels) | The same-layout rule was the main batch limit; an automatic lane-count check gave 1 false alarm in 5 gels. Dividing each gel by its own reference cancels staining and exposure differences without guessing |
 | D33 | Band checker knows the distance to the wells and to the lane end; grey marking and "Next band to check" leave marker lanes out | Most false boxes on the training gels sit above or below every real band (wells, dye front, gel edge). A hard position rule would cut real bands: they overlap. As model features they halve the real bands wrongly flagged at the same precision |
 | D34 | Tray in the picture: the user marks the gel area (one button); automatically only saturated wells are followed down and found lanes never overlap | Every automatic rule to tell a tray rim above glowing wells from a faint well above bright ladder bands (gap brightness, outer margins, block height) cut real bands on other gels (up to 18 of 54) |
+| D35 | Figure items (lane names, texts, arrows) as part of the analysis, edited on napari layers, rendered by autogel to PNG and an SVG with one object per item; preview for rotations | User request: presentable/publishable figures, editable later (both in autogel and PowerPoint). SVG needs no extra package (PowerPoint: Convert to Shape); napari shows only one text angle per layer, so rotations are shown in the preview |
 
 ## 4. Test material
 
@@ -110,6 +111,69 @@ replayable log.
 ---
 
 ## 6. Change log
+
+### 0.5.1.dev2 – 2026-11-30 – branch `develop`: Rf from the well bottom, figure for the lab book
+User decisions: Rf measured from the bottom of the well (see 0.5.1.dev1); add texts, arrows and
+movable, rotatable lane names so the analysed gel becomes a presentable or publishable figure,
+"both" in autogel and as an editable file for PowerPoint.
+
+**Figure (D35, `autogel/figure.py`, panel section 6)**
+- Items live in `GelAnalysis.annotations` (validated by `clean_annotations`, saved in the
+  session, logged as `set_annotations`): texts (x, y, text, angle), arrows (tail, head) and lane
+  names the user moved, rotated or deleted. Untouched lane names are not stored and follow the
+  lanes when they are detected again.
+- Viewer: layer *figure labels* (points with text: lane names + texts; drag to move, Delete to
+  hide/remove), layer *figure arrows* (lines; head where the drag ends). Both hidden until a
+  figure tool is used. Angle field for the selected label(s). napari shows one text angle per
+  layer, so **Preview** renders the exact figure with every angle.
+- Rendering: the oriented gel, optionally trimmed to the lanes and inverted (dark bands on
+  white); lane names default just above the picture; the calibration's assigned ladder sizes
+  beside each marker lane (outer side, overlaps thinned, unit below); the canvas grows to fit
+  labels outside the picture. PNG at full resolution (300 dpi tag) with Pillow; SVG with the gel
+  as an embedded PNG and every lane name, size, text and arrow as its own element in named groups
+  (texts escaped; rotation as `transform="rotate(...)"`).
+- Checked on the lab colleague's gel: slanted sample names, ladder sizes on both sides, a text
+  with an arrow, dark on white; layout presentable without manual tuning except the label angle.
+
+**Hand test on screen 1 (user request), colleague's gel, real panel and dialogs:**
+- Add text, drag it, angle 30° via the + button, Add arrow (drag), select a lane name and set
+  45°, Preview, Save figure… (Windows dialog) → `gel_figure.png` + `.svg`; the SVG rendered by
+  Inkscape (command line) matches the PNG and has the groups lane_names, ladder_sizes, texts, arrows.
+- Found and fixed:
+  - the grab handle was an 8-px dot hidden under the text (about 3 screen px): could not be hit.
+    Now a yellow ring centred on the text, 2.5 % of the picture height.
+  - long lane names ("control", "clone 1") overlapped at the default level angle. Now slanted at
+    45° by default when any name is wider than 90 % of the lane spacing; slanted names start at
+    their lane and rise from there (bottom-left anchor), level names sit on their point.
+- Tool limits seen (not autogel): the automation's text typing does not reach Qt text fields
+  (single key presses do), and the first click after the window is brought forward only activates it.
+
+**Label style (user request: font, size and colour options):** labels (lane names, texts)
+carry an optional size factor (0.3–5), colour (#RRGGBB) and bold; arrows a colour; one font for
+the whole figure (only installed fonts from Arial, Helvetica, Calibri, Times New Roman, DejaVu
+Sans, found via matplotlib's font finder; Pillow draws with the TrueType file, the SVG names the
+family). Colours: automatic plus black, white and the Okabe–Ito palette. Readability: on the dark
+gel every label has an outline in the contrasting colour; on a white figure only very bright
+colours (yellow, white) get one (a black halo around red text looked heavy). Validation clamps
+sizes and drops anything that is not a #RRGGBB colour (the SVG stays well-formed). Untouched lane
+names that only keep the automatic 45° slant are not stored.
+
+**Window layout (user question: does the GUI remember panel widths?):** napari kept only the
+window size (its own setting); panel widths had to be set again at every start. `launch()` now
+saves the main window's geometry and dock state (QSettings, on closing) and restores them at
+start; Help ▸ Reset window layout forgets them. Only for the autogel app, not when autogel runs
+as a plugin in a separately started napari. Test: window 1300 px and panel 760 px wide, closed,
+reopened: both restored (±10 px); after Reset nothing is saved on closing.
+
+**Rf:** each lane stores `well_bottom` (half-maximum lower edge of the well, below the glow for
+saturated wells); `rf` = (band centre − well bottom) / (lane end − well bottom). Lane start and
+detection unchanged.
+
+**Checked:** ruff clean; tests: Rf origin + session round trip + old sessions; figure PNG/SVG
+contents (hidden lane name absent, rotations, escaped text, ladder sizes, one arrow head, canvas
+grows for an upright name), annotation validation and session; GUI: Add text, drag and rotate a
+lane name, delete one, draw an arrow, preview, save via the real buttons; label style controls;
+window layout restored after closing. Full suite with the lab gels: 195 passed.
 
 ### 0.5.1.dev1 – 2026-11-30 – branch `develop`: user report – tray edges and wells as bands
 User report (lab colleague, gel photo 2592 × 1944 px, 16-bit, 10 lanes, ladder in 1 and 10): the
@@ -155,8 +219,13 @@ lanes 7 and 8 overlapped; the program reacted slowly to scrolling and to typing 
 the dye front; agarose lab manuals: bottom of the well to the middle of the band. No source found
 for the well's midpoint. autogel measures from the well row found (its brightest row; below the
 glow for saturated wells) and divides by the lane length, not the dye front. Sizes and amounts
-do not depend on it (ladder in the same gel); `rf` and grouping without a ladder do. Decision on
-the convention pending.
+do not depend on it (ladder in the same gel); `rf` and grouping without a ladder do.
+**User decision: measure from the bottom of the well.** Each lane now stores the well's lower edge
+(`well_bottom`: where the well's brightness falls to half its height, stopping at the first dip so
+a band right below is not included; below the glow for saturated wells). `rf` = (band centre −
+well bottom) / (lane end − well bottom). The lane start itself is unchanged. Sessions keep it;
+older sessions and lanes whose top was moved by hand fall back to lane top + 10 (the old origin).
+The band checker keeps its own position feature (trained on the old origin).
 
 **Slowness:** not reproduced. With the user's picture in the real panel: 20 lane-count edits
 0.3 s in total, zooming and scrolling the panel instant, no panel code running while idle. Asked

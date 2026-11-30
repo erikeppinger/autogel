@@ -132,6 +132,11 @@ The **autogel** panel on the right guides you from top to bottom.
 - The blue line at the top of the panel always says what autogel is doing (⏳) or has just done (✔).
 - **Log ▸** opens the complete list of steps for this gel.
 
+**Window layout:** started with the desktop icon or `autogel gui`, autogel saves the window size
+and position and the size and place of every panel (autogel panel, lane profile, layer list)
+when you close it, and restores them at the next start. **Help ▸ Reset window layout** goes
+back to the default at the next start. (As a plugin inside napari, napari manages the window.)
+
 **Easy / Expert mode** (switch at the top of the panel; your choice is remembered):
 - **Easy** shows only the essential steps: open the image (with **Rotate 90°** and the flip
   buttons), set the lane count, detect lanes and bands, choose the ladder and marker lanes,
@@ -501,6 +506,33 @@ The JSON Lines log carries the same steps with every parameter, for scripts or d
 - **Save session… / Open session…** stores or restores everything, including manual edits.
   If the image has moved, autogel asks you where it is.
 
+### 3.8 Figure for the lab book or a publication
+
+Section **6  Figure for the lab book** turns the analysed gel into a presentable figure.
+
+| Element | How |
+|---|---|
+| Lane names | the names from section 2, just above the picture: level when they fit side by side, otherwise slanted at 45° and starting at their lane (as in publications). Layer *figure labels*: drag the yellow ring to move; select and set **angle** (e.g. 0° level, 90° upright); Delete hides one |
+| Texts | type, **Add text** (appears in the middle of the view), drag; angle as for lane names |
+| Arrows | **Add arrow**, drag from the tail to the head (layer *figure arrows*; move or delete like any shape) |
+| Ladder sizes | the sizes the calibration assigned, beside each marker lane on its outer side, unit below; overlapping ones are thinned out |
+| Style of a label | select a lane name or text, then **size** (0.3–5 × the figure's text size), **colour** and **bold**; colour also for a selected arrow. Colours: automatic (black on a white figure, white with a dark outline on the gel), black, white and the Okabe–Ito colours orange, sky blue, green, yellow, blue, red, purple (distinguishable with colour-vision deficiency). A new text takes the current settings |
+| Options | band boxes (off), **dark bands on white** (off), **only the lanes** (on: trims the picture to the lanes plus a margin), text size, **font** for the whole figure (Arial, Helvetica, Calibri, Times New Roman, DejaVu Sans, as far as installed; DejaVu Sans always) |
+
+- **Preview** renders the figure exactly as it will be saved (napari itself shows the labels
+  unrotated).
+- **Save figure…** writes `<name>.png` (full resolution, tagged 300 dpi) and `<name>.svg`. In
+  the SVG the gel is an embedded picture and every lane name, ladder size, text and arrow is its
+  own object in named groups (`lane_names`, `ladder_sizes`, `texts`, `arrows`). It opens in
+  Inkscape and Illustrator; in PowerPoint insert it as a picture and choose *Convert to Shape* to
+  edit the items. The SVG names the font with Arial/Helvetica as fallbacks; sizes, colours and
+  bold are attributes of each text.
+- Texts, arrows and moved, rotated or hidden lane names are stored in the session
+  (`annotations`) and logged. Lane names that were not touched follow the lanes when they are
+  detected again.
+- Contrast: the same display range as the export picture (1st–99.7th percentile). The
+  figure is for presentation; numbers always come from the original image.
+
 ---
 
 ## 4. Batch: many gels with the same settings
@@ -589,7 +621,7 @@ Options of `run`:
 | Column | Meaning |
 |---|---|
 | `y_px`, `y0_px`, `y1_px` | peak row and integration limits (oriented image) |
-| `rf` | migration relative to the well (0 = well, 1 = bottom of the image) |
+| `rf` | relative migration: distance from the **lower edge of the well** (where the sample enters the gel) to the band centre, divided by the distance from the well's lower edge to the end of the lane (0 = well, 1 = lane end). The usual Rf divides by the dye front instead, which is often not visible in the picture; sizes and amounts don't depend on it. A lane whose top was moved by hand is measured from its new top |
 | `size_bp` / `size_kDa` | interpolated from the marker(s). `size_extrapolated` = outside the calibrated ladder bands; `size_in_range` = inside the valid size range and not extrapolated |
 | `volume` | background-corrected **integrated intensity** of the band in arbitrary camera units: the sum of all pixel values in the band rectangle (80 % of the lane width × the band's rows) minus the background. "Volume" is the usual densitometry term. **Use this one** |
 | `raw_volume`, `background` | the two parts of `volume` |

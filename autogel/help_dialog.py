@@ -153,6 +153,10 @@ TOUR = [
     ("5  Results",
      "**Export…** saves a table for Excel, the picture with all boxes, and a report of every step. "
      "**Save session…** keeps your work so you can continue later.", "grp_results"),
+    ("6  Figure",
+     "For your lab book or a talk: add **texts** and **arrows**, drag the lane names where you "
+     "want them and give them an **angle**. **Preview** shows the result; **Save figure…** saves "
+     "a picture and a version you can still edit in PowerPoint.", "grp_figure"),
     ("Help is always here",
      "**Help** opens this tour again, the user guide (also works without internet), the full "
      "manual, and a form to report a problem or suggest an idea.", "btn_help"),

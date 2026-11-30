@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -895,3 +896,135 @@ def test_ordinary_wells_keep_the_lane_start(tmp_path):
     ga = GelAnalysis(path, Params(n_lanes=10))
     ga.detect_lanes()
     assert min(l.y0 for l in ga.lanes) + 10 <= 66                # starts at the well (row 60)
+
+
+def test_rf_is_measured_from_the_bottom_of_the_well(tmp_path, gel):
+    # user decision 2026-11-30: the usual convention, migration from the well's lower edge
+    import json
+    ga = GelAnalysis(gel, Params(n_lanes=10))
+    ga.detect_lanes()
+    ga.detect_bands()
+    lane = ga.lanes[4]
+    assert 64 <= lane.well_bottom <= 69                 # synthetic wells span rows 54-66
+    assert lane.well_bottom > lane.y0 + 10              # below the well's brightest row
+    df = ga.quantify()
+    b = df[df.lane == 5].iloc[0]
+    assert b.rf == pytest.approx((b.y_px - lane.well_bottom) / (lane.y1 - lane.well_bottom), abs=2e-3)
+    path = str(tmp_path / "s.json")
+    ga.save_session(path)
+    again = GelAnalysis.load_session(path)
+    assert again.lanes[4].well_bottom == pytest.approx(lane.well_bottom)
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    for l in d["lanes"]:
+        del l["well_bottom"]                              # a session saved before this change
+    Path(path).write_text(json.dumps(d), encoding="utf-8")
+    old = GelAnalysis.load_session(path)
+    assert old.lanes[4].origin == old.lanes[4].y0 + 10
+
+
+def test_figure_png_and_editable_svg(tmp_path, gel):
+    # user request: labels, lane names and arrows - movable and rotatable - for the lab book
+    import json
+    import re
+
+    from PIL import Image
+
+    from autogel.figure import FigureOptions, layout, save_figure
+    ga = GelAnalysis(gel, Params(n_lanes=10, marker_lanes=[1, 10], marker_preset="custom", marker_sizes=SIZES))
+    ga.detect_lanes()
+    ga.detect_bands()
+    ga.calibrate()
+    df = ga.quantify()
+    ga.set_lane_names([f"S{i}" for i in range(10)])
+    ga.set_annotations([{"kind": "text", "x": 500, "y": 600, "text": "product <1 kb> & more", "angle": 30},
+                        {"kind": "arrow", "x0": 450, "y0": 650, "x1": 380, "y1": 560},
+                        {"kind": "lane", "lane": 3, "x": 380, "y": -40, "angle": 90},
+                        {"kind": "lane", "lane": 5, "x": 0, "y": 0, "hidden": True},
+                        {"kind": "text", "x": 1, "y": 1, "text": "   "},          # empty: dropped
+                        {"kind": "arrow", "x0": 5, "y0": 5, "x1": 5, "y1": 5},    # no length: dropped
+                        {"kind": "nonsense"}])
+    assert [a["kind"] for a in ga.annotations] == ["text", "arrow", "lane", "lane"]
+    assert ga.log[-1]["step"] == "set_annotations"
+    png, svg = save_figure(ga, df, FigureOptions(dark_on_light=True), str(tmp_path / "fig.png"))
+    im = Image.open(png)
+    L = layout(ga, df, FigureOptions(dark_on_light=True))
+    assert im.size == L["canvas"] and im.getpixel((2, 2)) == (255, 255, 255)   # white background
+    assert L["origin"][1] < -40                       # canvas grew upwards for the upright lane name
+    text = Path(svg).read_text(encoding="utf-8")
+    assert 'id="gel"' in text and "data:image/png;base64," in text
+    lane_names = re.findall(r">(S\d)</text>", text)
+    assert "S5" not in lane_names and set(lane_names) == {f"S{i}" for i in range(10)} - {"S5"}
+    assert 'rotate(-90.0' in text and 'rotate(-30.0' in text
+    assert "product &lt;1 kb&gt; &amp; more" in text   # escaped, still one editable text
+    assert re.search(r'<g id="ladder_sizes"[^>]*>\s*<text', text) and ">10000<" in text
+    assert text.count("<polygon") == 1                  # one arrow head
+    # session round trip
+    ga.save_session(str(tmp_path / "s.json"))
+    again = GelAnalysis.load_session(str(tmp_path / "s.json"))
+    assert again.annotations == ga.annotations
+    d = json.loads(Path(tmp_path / "s.json").read_text(encoding="utf-8"))
+    del d["annotations"]                                # older session
+    Path(tmp_path / "s.json").write_text(json.dumps(d), encoding="utf-8")
+    assert GelAnalysis.load_session(str(tmp_path / "s.json")).annotations == []
+
+
+def test_long_lane_names_are_slanted_and_start_at_their_lane(gel):
+    # GUI test on a lab gel: long names ("clone 1", "control") overlapped at the default level angle
+    from autogel.figure import FigureOptions, _base_size, _extent, anchor_of, auto_lane_angle, lane_label_items
+    ga = GelAnalysis(gel, Params(n_lanes=10))
+    ga.detect_lanes()
+    ga.set_lane_names([str(i) for i in range(10)])
+    assert auto_lane_angle(ga) == 0
+    assert all(anchor_of(it) == "bottom" for it in lane_label_items(ga, top=50))
+    ga.set_lane_names([f"sample {i} long" for i in range(10)])
+    assert auto_lane_angle(ga) == 45
+    items = lane_label_items(ga, top=50)
+    assert all(it["angle"] == 45 and anchor_of(it) == "start" for it in items)
+    for it, lane in zip(items, ga.lanes):
+        size = _base_size(ga)
+        dx0, dx1, dy0, dy1 = _extent(it["text"], size, it["angle"], "start")
+        assert it["x"] == lane.x and dx0 > -size and dy1 <= size  # begins at its lane, rises from there
+        assert it["y"] + dy1 < 50                                # above the picture
+    assert FigureOptions().lane_names
+
+
+def test_label_style_size_colour_bold_font(tmp_path, gel):
+    # user request: font, font size and colour options for the figure labels
+    import re
+
+    import numpy as np
+
+    from autogel.analysis import clean_annotations
+    from autogel.figure import COLORS, FigureOptions, available_fonts, render_png, render_svg
+    items = clean_annotations([
+        {"kind": "text", "x": 1, "y": 1, "text": "a", "size": 2.0, "color": "#d55e00", "bold": True},
+        {"kind": "text", "x": 1, "y": 1, "text": "b", "size": 99, "color": "red; drop table", "bold": 0},
+        {"kind": "lane", "lane": 2, "x": 1, "y": 1, "size": 0.01, "color": "#0072B2"},
+        {"kind": "arrow", "x0": 0, "y0": 0, "x1": 50, "y1": 50, "color": "#009E73"}])
+    assert items[0]["size"] == 2.0 and items[0]["color"] == "#D55E00" and items[0]["bold"] is True
+    assert items[1]["size"] == 5.0 and "color" not in items[1] and "bold" not in items[1]   # clamped / dropped
+    assert items[2]["size"] == 0.3 and items[2]["color"] == "#0072B2"
+    assert items[3]["color"] == "#009E73"
+    assert "DejaVu Sans" in available_fonts() or available_fonts()          # never empty
+    assert set(COLORS) >= {"automatic", "black", "white"}
+    ga = GelAnalysis(gel, Params(n_lanes=10))
+    ga.detect_lanes()
+    ga.detect_bands()
+    ga.set_annotations([{"kind": "text", "x": 500, "y": 600, "text": "BIG RED", "size": 3, "color": "#D55E00",
+                         "bold": True},
+                        {"kind": "lane", "lane": 2, "x": ga.lanes[2].x, "y": 20, "color": "#0072B2"},
+                        {"kind": "arrow", "x0": 300, "y0": 700, "x1": 400, "y1": 650, "color": "#009E73"}])
+    opts = FigureOptions(dark_on_light=True, font=available_fonts()[0])
+    svg = render_svg(ga, None, opts, str(tmp_path / "f.svg"))
+    text = Path(svg).read_text(encoding="utf-8")
+    assert re.search(r'font-size="[\d.]+" fill="#D55E00"[^>]*font-weight="bold"[^>]*>BIG RED<', text)
+    assert 'fill="#0072B2"' in text and 'stroke="#009E73" fill="#009E73"' in text
+    assert f'font-family="{opts.font}, Arial' in text
+    im = np.asarray(render_png(ga, None, opts))
+    red = np.all(np.abs(im.astype(int) - [0xD5, 0x5E, 0x00]) < 30, axis=2).sum()
+    green = np.all(np.abs(im.astype(int) - [0x00, 0x9E, 0x73]) < 30, axis=2).sum()
+    assert red > 200 and green > 50                         # the colours are really drawn
+    # a bigger label really is bigger
+    ga.set_annotations([{"kind": "text", "x": 500, "y": 600, "text": "XXXX", "color": "#D55E00"}])
+    small = np.all(np.abs(np.asarray(render_png(ga, None, opts)).astype(int) - [0xD5, 0x5E, 0x00]) < 30, axis=2).sum()
+    assert red > 3 * small

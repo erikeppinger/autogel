@@ -49,6 +49,10 @@ def describe(e: dict) -> str:
         return f"Lanes edited ({p.get('reason', '')}): {r}"
     if s == "set_lane_names":
         return f"Lane names set: {', '.join(p.get('names', []))}"
+    if s == "set_annotations":
+        return f"Notes on the picture: {r}"
+    if s == "save_figure":
+        return f"Figure saved: {r}"
     if s == "detect_bands":
         lanes = p.get("lanes")
         where = "all lanes" if not lanes else f"lane(s) {', '.join(map(str, lanes))}"

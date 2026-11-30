@@ -14,6 +14,8 @@ interactive **napari** editor for corrections. Built on numpy/scipy, no GPU need
 - Several gels per image (side by side and/or stacked), batch processing with the same settings
 - Export: CSV / XLSX tables, lane profiles (CSV + PDF), annotated image, lab-book report
   (Markdown), JSON Lines log, session file
+- Figure for the lab book or a paper: movable, rotatable lane names, texts and arrows, ladder
+  sizes, dark bands on white; saved as PNG and as an editable SVG (PowerPoint, Inkscape)
 
 **Windows, no command line:**
 1. Download **[autogel-main.zip](https://github.com/erikeppinger/autogel/archive/refs/heads/main.zip)**

@@ -17,6 +17,10 @@ original file.
 **Easy and Expert:** Easy shows only what you need for most gels. Expert shows more settings.
 Switch at the top of the panel; autogel remembers your choice.
 
+**Your window layout is kept:** the size of the window and how wide you made the panels are
+restored at the next start. If something ends up in the wrong place, choose
+**Help ▸ Reset window layout** and start autogel again.
+
 **Where am I?** The blue line at the top always says what autogel is doing or has just done.
 **Log** lists every step for this gel.
 
@@ -116,6 +120,33 @@ lane as **reference lane** (under *Compare lanes*, or in the sample sheet). Ever
 shown relative to the same band in the reference sample. Because each gel is compared with its
 own reference, differences in staining or exposure between gels cancel out. A batch puts all
 gels side by side in one table (page *compare across gels* of the batch's Excel file).
+
+# Step 6: Figure for the lab book
+
+Turn the analysed gel into a clean picture for your lab book, a talk or a paper.
+
+- **Lane names** appear above the lanes (type them under *names* in step 2). Long names are
+  slanted automatically so they don't overlap. To move one, click **figure labels** in the layer
+  list and drag its yellow ring. To turn it, select it and set the **angle**,
+  for example 45 for slanted names. To leave one out, select it and press Delete.
+- **Add text:** type the text, click **Add text**, then drag it where it belongs. It can be
+  turned like a lane name.
+- **Add arrow:** click it, then drag from where the arrow starts to where it should point.
+- **Size, colour and bold:** select a lane name or text (or an arrow, for its colour), then
+  change **size**, **colour** or **bold**. The colours stay distinguishable for colour-blind
+  readers; *automatic* means black on a white figure and white on the dark gel. A new text gets
+  the settings shown when you add it.
+- **Font:** one font for the whole figure (journals usually ask for Arial or Helvetica); only
+  fonts installed on your computer are offered.
+- Choose what to show: lane names, ladder sizes, band boxes, **dark bands on white** (as in
+  most publications), **only the lanes** (leaves out the tray around the gel), the text size
+  of the whole figure and the font.
+- **Preview** shows the figure exactly as it will be saved, with every angle.
+- **Save figure…** saves a picture (.png, full resolution) and a second file (.svg) in which
+  every name, size, text and arrow can still be changed. In PowerPoint: *Insert ▸ Pictures*,
+  choose the .svg, then right-click ▸ *Convert to Shape*.
+
+Your texts, arrows and moved names are kept when you save the session.
 
 # Western blots and RNA gels
 

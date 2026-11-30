@@ -17,7 +17,8 @@ import os
 import warnings
 
 import numpy as np
-from qtpy.QtCore import QSettings, Qt, QTimer
+import pandas as pd
+from qtpy.QtCore import QEvent, QObject, QSettings, Qt, QTimer
 from qtpy.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -269,6 +270,8 @@ class AutogelWidget(QWidget):
         m.addSeparator()
         m.addAction("Full manual (online)", lambda: open_url(MANUAL_URL))
         m.addAction("Report a problem or idea (online)", lambda: open_url(REPORT_URL))
+        m.addSeparator()
+        m.addAction("Reset window layout", self.reset_layout)
         self.btn_help.setMenu(m)
         row.addWidget(self.btn_help)
         row.addStretch()
@@ -687,6 +690,104 @@ class AutogelWidget(QWidget):
         row.addWidget(b)
         f.addLayout(row)
         lay.addWidget(g)
+
+        # ---------------------------------------------------------- figure
+        g = QGroupBox("6  Figure for the lab book")
+        self.grp_figure = g
+        f = QFormLayout(g)
+        hint = QLabel("Lane names and your texts can be dragged in the picture (layer 'figure labels'). "
+                      "Select one and set its angle below. Preview shows the result.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: gray")
+        f.addRow(hint)
+        row = QHBoxLayout()
+        self.ed_fig_text = QLineEdit()
+        self.ed_fig_text.setPlaceholderText("text, e.g. product 850 bp")
+        row.addWidget(self.ed_fig_text)
+        b = QPushButton("Add text")
+        b.setToolTip("Puts the text in the middle of the view; drag it where it belongs.")
+        b.clicked.connect(lambda: self.add_figure_text())
+        self.btn_fig_text = b
+        row.addWidget(b)
+        f.addRow(row)
+        row = QHBoxLayout()
+        b = QPushButton("Add arrow")
+        b.setToolTip("Drag from where the arrow starts to where it points.")
+        b.clicked.connect(lambda: self.add_figure_arrow())
+        self.btn_fig_arrow = b
+        row.addWidget(b)
+        self.sp_fig_angle = QSpinBox()
+        self.sp_fig_angle.setRange(-180, 180)
+        self.sp_fig_angle.setSingleStep(15)
+        self.sp_fig_angle.setSuffix("°")
+        self.sp_fig_angle.setToolTip("Angle of the selected label(s): 0 = level, 90 = upright, 45 = slanted.")
+        self.sp_fig_angle.valueChanged.connect(lambda v: self._rotate_selected_labels(v))
+        row.addWidget(QLabel("angle"))
+        row.addWidget(self.sp_fig_angle)
+        f.addRow(row)
+        from .figure import COLORS, available_fonts
+        row = QHBoxLayout()
+        self.sp_fig_lsize = QDoubleSpinBox()
+        self.sp_fig_lsize.setRange(0.3, 5.0)
+        self.sp_fig_lsize.setSingleStep(0.1)
+        self.sp_fig_lsize.setValue(1.0)
+        self.sp_fig_lsize.setSuffix(" ×")
+        self.sp_fig_lsize.setToolTip("Size of the selected label(s), relative to the text size below.")
+        self.sp_fig_lsize.valueChanged.connect(lambda v: self._style_selected(size=v))
+        row.addWidget(QLabel("size"))
+        row.addWidget(self.sp_fig_lsize)
+        self.cb_fig_color = QComboBox()
+        self.cb_fig_color.addItems(list(COLORS))
+        self.cb_fig_color.setToolTip("Colour of the selected label(s) or arrow(s). 'automatic' = black on a "
+                                     "white figure, white on the dark gel. The colours stay distinguishable "
+                                     "for colour-blind readers.")
+        self.cb_fig_color.currentTextChanged.connect(lambda t: self._style_selected(color=COLORS.get(t, "")))
+        row.addWidget(self.cb_fig_color)
+        self.chk_fig_bold = QCheckBox("bold")
+        self.chk_fig_bold.toggled.connect(lambda on: self._style_selected(bold=on))
+        row.addWidget(self.chk_fig_bold)
+        f.addRow(row)
+        self.chk_fig_lanes = QCheckBox("lane names")
+        self.chk_fig_lanes.setChecked(True)
+        self.chk_fig_sizes = QCheckBox("ladder sizes")
+        self.chk_fig_sizes.setChecked(True)
+        self.chk_fig_boxes = QCheckBox("band boxes")
+        self.chk_fig_dark = QCheckBox("dark bands on white")
+        self.chk_fig_dark.setToolTip("As in most publications.")
+        self.chk_fig_trim = QCheckBox("only the lanes")
+        self.chk_fig_trim.setChecked(True)
+        self.chk_fig_trim.setToolTip("Leave out the picture outside the lanes (tray, labels).")
+        for a, b_ in ((self.chk_fig_lanes, self.chk_fig_sizes), (self.chk_fig_dark, self.chk_fig_trim)):
+            row = QHBoxLayout()
+            row.addWidget(a)
+            row.addWidget(b_)
+            f.addRow(row)
+        f.addRow(self.chk_fig_boxes)
+        self.sp_fig_size = QDoubleSpinBox()
+        self.sp_fig_size.setRange(0.3, 4.0)
+        self.sp_fig_size.setSingleStep(0.1)
+        self.sp_fig_size.setValue(1.0)
+        self.sp_fig_size.setSuffix(" ×")
+        f.addRow("text size", self.sp_fig_size)
+        self.cb_fig_font = QComboBox()
+        self.cb_fig_font.addItems(available_fonts())
+        self.cb_fig_font.setToolTip("One font for the whole figure, as journals ask. Only fonts installed on "
+                                    "this computer are listed.")
+        f.addRow("font", self.cb_fig_font)
+        row = QHBoxLayout()
+        b = QPushButton("Preview")
+        b.clicked.connect(lambda: self.preview_figure())
+        self.btn_fig_preview = b
+        row.addWidget(b)
+        b = QPushButton("Save figure…")
+        b.setToolTip("Saves a PNG (full resolution) and an SVG with the same name. The SVG keeps every "
+                     "label and arrow editable: in PowerPoint insert it as a picture and choose "
+                     "'Convert to Shape'; Inkscape and Illustrator open it directly.")
+        b.clicked.connect(lambda: self.save_figure())
+        self.btn_fig_save = b
+        row.addWidget(b)
+        f.addRow(row)
+        lay.addWidget(g)
         lay.addStretch()
 
         sc = QScrollArea()
@@ -707,6 +808,14 @@ class AutogelWidget(QWidget):
         self.setMinimumWidth(max(380, need))
 
     # ------------------------------------------------------------ help
+    def reset_layout(self):
+        """Forget the saved window size and panel widths (see ``launch``)."""
+        clear_layout()
+        self._remember_layout = False          # do not save the current one on closing
+        msg = "The window layout is back to normal from the next start of autogel."
+        self.lbl_status.setText("✔ " + msg)
+        QMessageBox.information(self, "autogel", msg)
+
     def show_guide(self, section: str | None = None):
         if getattr(self, "_guide", None) is None:
             self._guide = HelpDialog(self)
@@ -861,7 +970,7 @@ class AutogelWidget(QWidget):
             self.chk_invert.blockSignals(False)
             self.sp_angle.setValue(ga.gel.orientation.get("angle", 0.0))
             for name in ("gel", "saturated", "highlight", "analysed region", "gel splits", "lanes", "bands",
-                         "sizes left", "sizes right"):
+                         "sizes left", "sizes right", "figure arrows", "figure labels"):
                 if name in self.viewer.layers:
                     self.viewer.layers.remove(name)
             self._fill_channel_combos()
@@ -893,6 +1002,26 @@ class AutogelWidget(QWidget):
                                             text={"string": "{label}", "anchor": anchor,
                                                   "color": self.colors["label_text"], "size": 8},
                                             features={"label": np.empty(0, dtype=str)})
+            # figure for the lab book: shown once a figure tool is used (or the session has notes)
+            arrows = self.viewer.add_shapes(name="figure arrows", shape_type="line", edge_color="#F0E442",
+                                            edge_width=4, visible=bool(ga.annotations),
+                                            features={"color": np.empty(0, dtype=str)})
+            # each label has a ring as grab handle, centred where the text sits on the figure and
+            # big enough to hit at any zoom (a small dot under the text could not be grabbed)
+            labels = self.viewer.add_points(np.empty((0, 2)), name="figure labels",
+                                            size=max(12.0, 0.025 * ga.data.shape[0]),
+                                            face_color="transparent", border_color="#F0E442",
+                                            border_width=0.12, border_width_is_relative=True,
+                                            visible=bool(ga.annotations),
+                                            text={"string": "{text}", "anchor": "center", "color": "#F0E442",
+                                                  "size": 11},
+                                            features={"kind": np.empty(0, dtype=str), "lane": np.empty(0, int),
+                                                      "text": np.empty(0, dtype=str), "angle": np.empty(0),
+                                                      "size": np.empty(0), "color": np.empty(0, dtype=str),
+                                                      "bold": np.empty(0, dtype=bool)})
+            arrows.events.data.connect(lambda e: self._schedule("figure"))
+            labels.events.data.connect(lambda e: self._schedule("figure"))
+            labels.events.highlight.connect(lambda e: self._figure_label_selected())
             self.viewer.layers.selection.active = bands
             lanes.events.data.connect(lambda e: self._schedule("lanes"))
             bands.events.data.connect(lambda e: self._schedule("bands"))
@@ -1091,6 +1220,255 @@ class AutogelWidget(QWidget):
         self.quantify(silent=True)
 
     # ------------------------------------------------------------- edits
+    # ------------------------------------------------------------ figure
+    def _fig_options(self):
+        from .figure import FigureOptions
+        return FigureOptions(lane_names=self.chk_fig_lanes.isChecked(), ladder_sizes=self.chk_fig_sizes.isChecked(),
+                             band_boxes=self.chk_fig_boxes.isChecked(), dark_on_light=self.chk_fig_dark.isChecked(),
+                             only_lanes=self.chk_fig_trim.isChecked(), label_size=self.sp_fig_size.value(),
+                             font=self.cb_fig_font.currentText() or "Arial")
+
+    def _fig_layers(self, show: bool = False):
+        if "figure labels" not in self.viewer.layers:
+            return None, None
+        lab, arr = self.viewer.layers["figure labels"], self.viewer.layers["figure arrows"]
+        if show and not lab.visible:
+            lab.visible = arr.visible = True
+        return lab, arr
+
+    def _default_lane_labels(self) -> list[dict]:
+        from .figure import _frame, lane_label_items
+        ga = self.ga
+        keep, ga.annotations = ga.annotations, [a for a in ga.annotations if a["kind"] != "lane"]
+        try:
+            return lane_label_items(ga, _frame(ga, self._fig_options(), {})[0], self.sp_fig_size.value())
+        finally:
+            ga.annotations = keep
+
+    def _fill_figure_layers(self):
+        """Lane names, texts and arrows of the figure into their layers (not an edit)."""
+        lab, arr = self._fig_layers()
+        if lab is None or self.ga is None:
+            return
+        from .figure import _frame, lane_label_items
+        ga = self.ga
+        items = (lane_label_items(ga, _frame(ga, self._fig_options(), {})[0], self.sp_fig_size.value())
+                 + [a for a in ga.annotations if a["kind"] == "text"])
+        self._updating = True
+        try:
+            lab.data = np.array([[it["y"], it["x"]] for it in items], float).reshape(-1, 2)
+            lab.features = pd.DataFrame({"kind": [it["kind"] for it in items],
+                                         "lane": [int(it.get("lane", -1)) for it in items],
+                                         "text": [it["text"] for it in items],
+                                         "angle": [float(it.get("angle", 0.0)) for it in items],
+                                         "size": [float(it.get("size", 1.0)) for it in items],
+                                         "color": [str(it.get("color", "")) for it in items],
+                                         "bold": [bool(it.get("bold", False)) for it in items]})
+            arr.data = []
+            lines = [np.array([[a["y0"], a["x0"]], [a["y1"], a["x1"]]], float)
+                     for a in ga.annotations if a["kind"] == "arrow"]
+            if lines:
+                arr.add_lines(lines, edge_color="#F0E442", edge_width=4)
+                arr.features = pd.DataFrame({"color": [str(a.get("color", "")) for a in ga.annotations
+                                                       if a["kind"] == "arrow"]})
+        finally:
+            self._updating = False
+
+    def _read_figure_layers(self):
+        """Figure layers -> GelAnalysis.annotations (lane names only where moved, rotated, styled or
+        deleted)."""
+        lab, arr = self._fig_layers()
+        if lab is None or self.ga is None:
+            return
+        defaults = {d["lane"]: d for d in self._default_lane_labels()}
+        feats = lab.features
+
+        def val(col, k, default):
+            if col not in feats or k >= len(feats):
+                return default
+            v = feats[col].iloc[k]
+            return default if v is None or (isinstance(v, float) and np.isnan(v)) else v
+
+        items, seen = [], set()
+        for k, (y, x) in enumerate(np.asarray(lab.data, float).reshape(-1, 2)):
+            kind = str(val("kind", k, ""))
+            style = {"angle": float(val("angle", k, 0.0)), "size": float(val("size", k, 1.0)),
+                     "color": str(val("color", k, "")), "bold": bool(val("bold", k, False))}
+            styled = style["size"] != 1.0 or style["color"] or style["bold"]
+            if kind == "lane":
+                i = int(val("lane", k, -1))
+                seen.add(i)
+                d = defaults.get(i)
+                if d is None or abs(d["x"] - x) > 1 or abs(d["y"] - y) > 1 or style["angle"] != d["angle"] or styled:
+                    items.append({"kind": "lane", "lane": i, "x": float(x), "y": float(y), **style})
+            elif kind == "text":
+                items.append({"kind": "text", "x": float(x), "y": float(y), "text": str(val("text", k, "")),
+                              **style})
+        for i, d in defaults.items():
+            if i not in seen:                         # deleted in the viewer: hide this lane name
+                items.append({"kind": "lane", "lane": i, "x": d["x"], "y": d["y"], "hidden": True})
+        colors = list(arr.features["color"]) if "color" in arr.features and len(arr.features) == len(arr.data) \
+            else [""] * len(arr.data)
+        for s_, c in zip(arr.data, colors):
+            s_ = np.asarray(s_, float)
+            items.append({"kind": "arrow", "x0": s_[0, 1], "y0": s_[0, 0], "x1": s_[-1, 1], "y1": s_[-1, 0],
+                          "color": c if isinstance(c, str) else ""})
+        self.ga.set_annotations(items, reason="edited in viewer")
+        if arr.mode == "add_line" and len(arr.data):  # one arrow per click on "Add arrow"
+            arr.mode = "select"
+
+    def add_figure_text(self, text: str | None = None):
+        if not self._need():
+            return
+        text = (text if text is not None else self.ed_fig_text.text()).strip()
+        if not text:
+            self._info("Type the text first, then click Add text.")
+            return
+        lab, _ = self._fig_layers(show=True)
+        self._read_figure_layers()
+        cy, cx = list(self._camera().center)[-2:]
+        from .figure import COLORS
+        self.ga.set_annotations(self.ga.annotations + [{
+            "kind": "text", "x": cx, "y": cy, "text": text, "angle": float(self.sp_fig_angle.value()),
+            "size": self.sp_fig_lsize.value(), "color": COLORS.get(self.cb_fig_color.currentText(), ""),
+            "bold": self.chk_fig_bold.isChecked()}], reason="text added")
+        self._fill_figure_layers()
+        self.viewer.layers.selection.active = lab
+        lab.mode = "select"
+        self.ed_fig_text.clear()
+        msg = "Text added in the middle of the view: drag it where it belongs."
+        self.lbl_status.setText("▸ " + msg)
+        self._info(msg)
+
+    def add_figure_arrow(self):
+        if not self._need():
+            return
+        _, arr = self._fig_layers(show=True)
+        self._fill_figure_layers()
+        self.viewer.layers.selection.active = arr
+        arr.mode = "add_line"
+        msg = "Drag from where the arrow starts to where it points."
+        self.lbl_status.setText("▸ " + msg)
+        self._info(msg)
+
+    def _figure_label_selected(self):
+        lab, _ = self._fig_layers()
+        if lab is None or not len(lab.selected_data):
+            return
+        k = sorted(lab.selected_data)[0]
+        if k < len(lab.features):
+            from .figure import COLORS
+            f = lab.features
+            names = {v: n for n, v in COLORS.items()}
+            widgets = (self.sp_fig_angle, self.sp_fig_lsize, self.cb_fig_color, self.chk_fig_bold)
+            for w_ in widgets:
+                w_.blockSignals(True)
+            try:
+                self.sp_fig_angle.setValue(int(round(float(f["angle"].iloc[k] or 0))))
+                if "size" in f:
+                    self.sp_fig_lsize.setValue(float(f["size"].iloc[k] or 1.0))
+                if "color" in f:
+                    self.cb_fig_color.setCurrentText(names.get(str(f["color"].iloc[k] or ""), "automatic"))
+                if "bold" in f:
+                    self.chk_fig_bold.setChecked(bool(f["bold"].iloc[k]))
+            finally:
+                for w_ in widgets:
+                    w_.blockSignals(False)
+
+    def _style_selected(self, **style):
+        """Size, colour or bold for the selected label(s); colour also for selected arrow(s)."""
+        lab, arr = self._fig_layers()
+        if lab is None or self.ga is None:
+            return
+        changed = False
+        if len(lab.selected_data) and self.viewer.layers.selection.active is lab:
+            f = lab.features.copy()
+            for col, v in style.items():
+                if col not in f:
+                    f[col] = {"size": 1.0, "color": "", "bold": False}[col]
+                for k in lab.selected_data:
+                    if k < len(f):
+                        f.loc[f.index[k], col] = v
+            lab.features = f
+            changed = True
+        if "color" in style and len(arr.selected_data) and self.viewer.layers.selection.active is arr:
+            f = arr.features.copy() if len(arr.features) == len(arr.data) else pd.DataFrame(
+                {"color": [""] * len(arr.data)})
+            for k in arr.selected_data:
+                if k < len(f):
+                    f.loc[f.index[k], "color"] = style["color"]
+            arr.features = f
+            changed = True
+        if changed:
+            self._read_figure_layers()
+
+    def _rotate_selected_labels(self, angle: float):
+        lab, _ = self._fig_layers()
+        if lab is None or self.ga is None or not len(lab.selected_data):
+            return
+        f = lab.features.copy()
+        for k in lab.selected_data:
+            if k < len(f):
+                f.loc[f.index[k], "angle"] = float(angle)
+        lab.features = f
+        self._read_figure_layers()
+
+    def _sync_figure(self):
+        lab, _ = self._fig_layers()
+        if lab is not None and lab.visible:
+            self._read_figure_layers()
+
+    def preview_figure(self):
+        if not self._need():
+            return
+        from qtpy.QtGui import QImage, QPixmap
+        from qtpy.QtWidgets import QDialog
+
+        from .figure import render_png
+        self._sync_figure()
+        im = render_png(self.ga, self.df, self._fig_options()).convert("RGB")
+        scale = min(1.0, 900 / max(im.width, im.height))
+        if scale < 1:
+            im = im.resize((int(im.width * scale), int(im.height * scale)))
+        data = im.tobytes("raw", "RGB")
+        qimg = QImage(data, im.width, im.height, 3 * im.width, QImage.Format.Format_RGB888).copy()
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Figure preview")
+        lbl = QLabel()
+        lbl.setPixmap(QPixmap.fromImage(qimg))
+        sa = QScrollArea()
+        sa.setWidget(lbl)
+        lay_ = QVBoxLayout(dlg)
+        lay_.addWidget(sa)
+        dlg.resize(min(im.width + 40, 1000), min(im.height + 40, 950))
+        self._preview = dlg
+        dlg.show()
+        return dlg
+
+    def save_figure(self, path: str | None = None):
+        if not self._need():
+            return
+        from .figure import save_figure
+        self._sync_figure()
+        if path is None:
+            stem = os.path.splitext(os.path.basename(self.ga.path))[0]
+            path, _ = QFileDialog.getSaveFileName(self, "Save figure", os.path.join(
+                os.path.dirname(self.ga.path), stem + "_figure.png"), "PNG picture (*.png)")
+        if not path:
+            return
+        if not path.lower().endswith(".png"):
+            path += ".png"
+        try:
+            png, svg = save_figure(self.ga, self.df, self._fig_options(), path)
+        except OSError as e:
+            QMessageBox.critical(self, "autogel", "Could not save the figure:\n" + str(e))
+            return
+        self.lbl_status.setText(f"✔ Figure saved: {os.path.basename(png)} and {os.path.basename(svg)}")
+        QMessageBox.information(self, "autogel", "Figure saved:\n" + png + "\n" + svg + "\n\nThe SVG keeps "
+                                "every label and arrow editable (PowerPoint: insert it as a picture, then "
+                                "'Convert to Shape').")
+        return png, svg
+
     def mark_gel_area(self):
         """Let the user drag a box around the gel; lanes and bands are then searched only there
         (the box is the 'analysed region'; drawing it re-detects lanes and bands)."""
@@ -1139,6 +1517,8 @@ class AutogelWidget(QWidget):
                 prev = min(self.ga.lanes, key=lambda l: abs(l.x - new.x), default=None)
                 if prev is not None and abs(prev.x - new.x) < prev.width / 2:
                     new.name, new.source = prev.name, "user"
+                    if abs(new.y0 - prev.y0) < 5:      # top kept: same well, same rf origin
+                        new.well_bottom = prev.well_bottom
                 else:
                     new.source = "user"
                 lanes.append(new)
@@ -1146,6 +1526,8 @@ class AutogelWidget(QWidget):
             if unchanged != len(self.ga.lanes) or len(lanes) != len(self.ga.lanes):
                 self.ga.set_lanes(lanes, reason="edited in viewer")
                 lanes_changed = True
+        if "figure" in pending:
+            self._read_figure_layers()
         if "crop" in pending and "analysed region" in self.viewer.layers:
             shapes = self.viewer.layers["analysed region"].data
             new = None
@@ -1285,6 +1667,7 @@ class AutogelWidget(QWidget):
                 bands.add_rectangles([box(b) for b in ga.bands], edge_color=edge, face_color=face)
         finally:
             self._updating = False
+        self._fill_figure_layers()
         self._update_band_labels()
         self._lane_selected()
 
@@ -1899,6 +2282,51 @@ class AutogelWidget(QWidget):
             self._info(f"session saved: {path}")
 
 
+# ---------------------------------------------------------------- window layout
+LAYOUT_KEYS = ("window/geometry", "window/state")
+
+
+def save_layout(win) -> None:
+    """Window size/position and the size and place of every panel (autogel, lane profile,
+    layer list), so the user does not have to arrange them again at every start."""
+    s = QSettings("autogel", "autogel")
+    s.setValue(LAYOUT_KEYS[0], win.saveGeometry())
+    s.setValue(LAYOUT_KEYS[1], win.saveState())
+
+
+def restore_layout(win) -> bool:
+    s = QSettings("autogel", "autogel")
+    geom, state = s.value(LAYOUT_KEYS[0]), s.value(LAYOUT_KEYS[1])
+    ok = False
+    try:
+        if geom:
+            ok = bool(win.restoreGeometry(geom)) or ok
+        if state:
+            ok = bool(win.restoreState(state)) or ok
+    except (TypeError, ValueError):      # saved by an incompatible Qt version: start as usual
+        return False
+    return ok
+
+
+def clear_layout() -> None:
+    s = QSettings("autogel", "autogel")
+    for k in LAYOUT_KEYS:
+        s.remove(k)
+
+
+class _LayoutSaver(QObject):
+    """Saves the window layout when the main window is closed (unless reset in this session)."""
+
+    def __init__(self, win, panel):
+        super().__init__(win)
+        self._win, self._panel = win, panel
+
+    def eventFilter(self, obj, ev):
+        if obj is self._win and ev.type() == QEvent.Type.Close and getattr(self._panel, "_remember_layout", True):
+            save_layout(self._win)
+        return False
+
+
 def launch(path: str | None = None):
     import napari
     from napari.qt import get_qapp
@@ -1906,6 +2334,9 @@ def launch(path: str | None = None):
     viewer = napari.Viewer(title="autogel")
     w = AutogelWidget(viewer)
     viewer.window.add_dock_widget(w, name="autogel", area="right")
+    win = viewer.window._qt_window          # private, but the only handle on the main window
+    restore_layout(win)
+    win.installEventFilter(_LayoutSaver(win, w))
     if path:
         w.open_image(path)
     napari.run()

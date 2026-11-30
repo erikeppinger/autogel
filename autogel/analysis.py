@@ -72,6 +72,59 @@ def find_gel_region(a: np.ndarray) -> tuple[int, int, int, int] | None:
     return int(y0), int(y1), int(x0), int(x1)
 
 
+def _angle(v) -> float:
+    """Degrees, counter-clockwise, normalised to -180..180."""
+    v = float(v or 0.0) % 360.0
+    return round(v - 360.0 if v > 180 else v, 1)
+
+
+def _style(a: dict, item: dict) -> dict:
+    """Optional label style: size factor, colour (#RRGGBB) and bold. Only non-default values."""
+    import re
+    try:
+        f = float(a.get("size") or 1.0)
+    except (TypeError, ValueError):
+        f = 1.0
+    if abs(f - 1.0) > 1e-6:
+        item["size"] = round(min(5.0, max(0.3, f)), 2)
+    c = str(a.get("color") or "")
+    if re.fullmatch(r"#[0-9A-Fa-f]{6}", c):
+        item["color"] = c.upper()
+    if a.get("bold"):
+        item["bold"] = True
+    return item
+
+
+def clean_annotations(items) -> list[dict]:
+    """Validated figure items (image coordinates):
+    {"kind": "text", "x", "y", "text", "angle"}; {"kind": "lane", "lane", "x", "y", "angle"[, "hidden"]}
+    (a lane name placed by the user); {"kind": "arrow", "x0", "y0", "x1", "y1"} (head at x1/y1).
+    Labels may carry "size" (factor), "color" (#RRGGBB) and "bold"; arrows "color".
+    Anything else is dropped."""
+    out = []
+    for a in items or []:
+        try:
+            if a.get("kind") == "text" and str(a.get("text", "")).strip():
+                out.append(_style(a, {"kind": "text", "x": round(float(a["x"]), 1), "y": round(float(a["y"]), 1),
+                                      "text": str(a["text"]).strip()[:200], "angle": _angle(a.get("angle", 0))}))
+            elif a.get("kind") == "lane":          # a lane name moved, rotated or hidden on the figure
+                item = {"kind": "lane", "lane": int(a["lane"]), "x": round(float(a["x"]), 1),
+                        "y": round(float(a["y"]), 1), "angle": _angle(a.get("angle", 0))}
+                if a.get("hidden"):
+                    item["hidden"] = True
+                if item["lane"] >= 0:
+                    out.append(_style(a, item))
+            elif a.get("kind") == "arrow":
+                c = [round(float(a[k]), 1) for k in ("x0", "y0", "x1", "y1")]
+                if abs(c[2] - c[0]) + abs(c[3] - c[1]) >= 2:
+                    arrow = dict(zip(("kind", "x0", "y0", "x1", "y1"), ["arrow", *c]))
+                    st = _style({"color": a.get("color")}, {})
+                    out.append({**arrow, **st})
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
 # ------------------------------------------------------------------ data model
 @dataclass
 class Params:
@@ -167,6 +220,13 @@ class Lane:
     tier: int = 0                       # gel row (0 = top comb)
     column: int = 0                     # gel side by side (0 = left)
     bend: list[list[float]] | None = None  # curved lane: [[y, dx], ...] centre offset vs. y (None = straight)
+    well_bottom: float | None = None    # lower edge of the well: origin of rf (None = lane top + 10)
+
+    @property
+    def origin(self) -> float:
+        """Where migration is measured from: the well's lower edge, as in the usual Rf
+        convention (sample enters the gel there); lane top + 10 when it is not known."""
+        return float(self.well_bottom) if self.well_bottom is not None else self.y0 + 10
 
     @property
     def x0(self):
@@ -366,6 +426,8 @@ class GelAnalysis:
         self.lanes: list[Lane] = []
         self.bands: list[Band] = []
         self.well_y: float = 0.0
+        # the user's notes on the picture (figure for the lab book): texts and arrows, image coordinates
+        self.annotations: list[dict] = []
         self.calibrations: list[MarkerCalibration] = []
         self.mass_fit: dict | None = None
         self._ladder_refined: set[int] = set()     # marker lanes already refined (once per detection)
@@ -519,13 +581,15 @@ class GelAnalysis:
                         cand, how = from_bands, "from the bands"
                 cand = _no_overlap(cand)
                 peaks = [x for x, _ in cand]
-                well = ra + self._find_well(a[ra:rb, ca:cb], peaks, float(np.median([w for _, w in cand]))
-                                            if cand else width, sat=self.gel.raw_max[ra:rb, ca:cb])
+                well, bottom = self._find_well(a[ra:rb, ca:cb], peaks, float(np.median([w for _, w in cand]))
+                                               if cand else width, sat=self.gel.raw_max[ra:rb, ca:cb])
+                well, bottom = ra + well, ra + bottom
                 y0 = max(float(ra), well - 10)
                 y1 = float(rb - 1 - (int(H * .005) if t == len(tiers) - 1 and rb == H else 2))
                 prefix = chr(65 + t * len(columns) + col) if n_gels > 1 else ""
                 lanes += [Lane(x=float(ca + x), width=float(w), y0=y0, y1=y1, name=f"{prefix}{i + 1}",
-                               tier=t, column=col) for i, (x, w) in enumerate(cand)]
+                               tier=t, column=col, well_bottom=float(max(bottom, y0 + 10)))
+                          for i, (x, w) in enumerate(cand)]
                 ws = [w for _, w in cand]
                 sp_ = float(np.median(np.diff(peaks))) if len(peaks) > 1 else spacing
                 info.append(f"{prefix + ': ' if prefix else ''}{len(cand)} lanes {how}, width "
@@ -692,9 +756,11 @@ class GelAnalysis:
                   f"{self.params.n_columns} gels side by side, split at column(s) "
                   + ", ".join(f"{c:.0f}" for c in self.params.column_splits))
 
-    def _find_well(self, a: np.ndarray, peaks, width, sat: np.ndarray | None = None) -> float:
-        """Well row inside one gel row: every lane has a well, only some have bands -> median
-        over lanes, then the TOPMOST clear peak in the top 20 % (not the strongest one)."""
+    def _find_well(self, a: np.ndarray, peaks, width, sat: np.ndarray | None = None) -> tuple[float, float]:
+        """(well row, lower edge of the well) inside one gel row. Well row: every lane has a well,
+        only some have bands -> median over lanes, then the TOPMOST clear peak in the top 20 %
+        (not the strongest one). Lower edge: where the well's brightness falls to half its height
+        (stops at the first dip, so a band right below is not included)."""
         H = a.shape[0]
         # below the gel's top edge: where the image shows dark space above the gel, the gel's
         # bright rim right after the rise would be taken for the wells
@@ -717,8 +783,12 @@ class GelAnalysis:
             thr = max(noise, 0.15 * pr["prominences"].max())
             good = [k for k, pp in zip(pk, pr["prominences"]) if pp > thr]
         if not good:
-            return float(g0 + int(H * .01))
+            return float(g0 + int(H * .01)), float(g0 + int(H * .01))
         k = good[0]
+        half = float(np.percentile(rowp, 20)) + 0.5 * (rowp[k] - float(np.percentile(rowp, 20)))
+        edge = k
+        while edge + 1 < len(rowp) and rowp[edge + 1] > half and rowp[edge + 1] <= rowp[edge] + 1e-9 * abs(rowp[k]):
+            edge += 1
         # Wells glowing so strongly that they are saturated (overloaded samples) are tall: the
         # lane then starts below the glow, which would otherwise be found as bands. Only then:
         # following ordinary wells down ran into bands right under them (benchmark -2 points).
@@ -731,8 +801,8 @@ class GelAnalysis:
             rows = sat[g0 + k: g0 + end + 1]
             n_sat = sum(bool(rows[:, max(0, int(p - width / 2)): int(p + width / 2) + 1].any()) for p in peaks)
             if n_sat >= 0.5 * len(peaks):
-                return float(g0 + end)
-        return float(g0 + k)
+                return float(g0 + end), float(g0 + end)
+        return float(g0 + k), float(g0 + edge)
 
     def tier_bounds(self) -> list[tuple[int, int]]:
         """Row ranges of the gel rows. Manual split rows win; otherwise they are searched."""
@@ -1027,6 +1097,16 @@ class GelAnalysis:
                                 "lanes": [[round(l.x, 1), round(l.width, 1), round(l.y0), round(l.y1)]
                                           + ([round(l.dx(l.y1) - l.dx(l.y0), 1)] if l.bend else []) for l in lanes]},
                   f"{old} -> {len(lanes)} lanes, {len(new_bands)} bands kept")
+
+    def set_annotations(self, items: list[dict], reason: str = "user"):
+        """Texts and arrows the user put on the picture (for the figure). Logged like any edit."""
+        items = clean_annotations(items)
+        if items == self.annotations:
+            return
+        self.annotations = items
+        n = {k: sum(a["kind"] == k for a in items) for k in ("text", "arrow", "lane")}
+        self._log("set_annotations", {"annotations": items, "reason": reason},
+                  f"{n['text']} text(s), {n['arrow']} arrow(s), {n['lane']} lane name(s) placed by hand")
 
     def set_lane_names(self, names: list[str]):
         for l, n in zip(self.lanes, names):
@@ -1704,9 +1784,9 @@ class GelAnalysis:
         for b, v in zip(self.bands, vols):
             lane_tot[b.lane] = lane_tot.get(b.lane, 0.0) + v
         cnt = {}
-        def rf(b):
+        def rf(b):     # from the well's lower edge to the band centre, relative to the lane below the well
             lane = self.lanes[b.lane]
-            well = lane.y0 + 10
+            well = lane.origin
             return (b.y - well) / max(1.0, lane.y1 - well)
         unit = self.params.marker_unit
         for b, v, s, fit in zip(self.bands, vols, sats, fitted):
@@ -1839,7 +1919,7 @@ class GelAnalysis:
                 "orientation": self.gel.orientation, "params": asdict(self.params),
                 "well_y": self.well_y, "ladder_refined": sorted(self._ladder_refined),
                 "lanes": [asdict(l) for l in self.lanes],
-                "bands": [asdict(b) for b in self.bands], "log": self.log}
+                "bands": [asdict(b) for b in self.bands], "annotations": self.annotations, "log": self.log}
 
     def save_session(self, path: str):
         def conv(o):
@@ -1862,6 +1942,7 @@ class GelAnalysis:
         ga.well_y = d.get("well_y", 0.0)
         ga.lanes = [Lane(**l) for l in d["lanes"]]          # older sessions: no "bend" -> straight
         ga.bands = [Band(**b) for b in d["bands"]]
+        ga.annotations = clean_annotations(d.get("annotations", []))
         # sessions before 0.5: treat marker lanes as refined (the user has seen and edited them)
         ga._ladder_refined = set(d.get("ladder_refined", [L - 1 for L in params.marker_lanes]))
         ga._log("load_session", {"session": os.path.abspath(path)},
