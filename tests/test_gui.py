@@ -673,18 +673,23 @@ def test_window_layout_is_remembered():
         v, w, win, dock, restored = open_window()
         assert not restored                                  # nothing saved yet: napari's default
         win.showNormal()
-        win.resize(1300, 900)
+        # sizes that fit the screen it runs on (CI's virtual macOS screen is small)
+        screen = win.screen().availableGeometry()
+        W, H = int(0.8 * screen.width()), int(0.8 * screen.height())
+        win.resize(W, H)
         pump(0.3)
-        win.resizeDocks([dock], [760], Qt.Orientation.Horizontal)
+        W = win.width()                                      # what the window manager allowed
+        win.resizeDocks([dock], [int(0.55 * W)], Qt.Orientation.Horizontal)
         pump(0.5)
         width = dock.width()
-        assert width >= 700
+        assert width >= 0.45 * W                            # clearly wider than the default
         w.shutdown()
         v.close()                                            # closing saves the layout
         pump(0.5)
         assert s.value(nw.LAYOUT_KEYS[1]) is not None
         v, w, win, dock, restored = open_window()
-        assert restored and abs(dock.width() - width) <= 10 and abs(win.width() - 1300) <= 10
+        tol = max(10, 0.05 * W)                              # Qt re-lays out docks to the pixel only roughly
+        assert restored and abs(win.width() - W) <= tol and abs(dock.width() - width) <= tol
         w.reset_layout()                                     # Help > Reset window layout
         assert s.value(nw.LAYOUT_KEYS[1]) is None and msgs
         w.shutdown()

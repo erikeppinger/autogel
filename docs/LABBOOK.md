@@ -130,6 +130,10 @@ User decision: release the work since 0.5.0 (0.5.1.dev0 – dev2 below). What ch
 - The window size and panel widths are remembered between starts.
 Before release: full test suite with the lab gels (195 passed), band benchmark (neutral to
 better than 0.5.0), hand tests on screen 1 (batch dialogs, gel area, figure tools).
+After tagging: the installer check failed on macOS only, in the new window-layout test (panel
+727 px instead of 760 after reopening: GitHub's virtual Mac screen is narrower than the 1300 px
+window the test asked for). The test now sizes the window to the screen and allows 5 %; the
+app itself was not affected, so the tag v0.5.1 was left in place.
 
 ### 0.5.1.dev2 – 2026-11-30 – branch `develop`: Rf from the well bottom, figure for the lab book
 User decisions: Rf measured from the bottom of the well (see 0.5.1.dev1); add texts, arrows and
