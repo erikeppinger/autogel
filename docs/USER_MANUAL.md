@@ -121,10 +121,11 @@ autogel gui                     # or: autogel gui path\to\gel.tif
 ```
 
 The **autogel** panel on the right guides you from top to bottom. Each step is a section that
-folds: the next step opens after each main action (blue button) and finished steps fold away,
-showing a green ✓ and a one-line summary (*10 lanes, gel area marked*, *38 bands, 3 to check*,
-*NEB 1 kb Plus, lane(s) 1, 10*); the next step has a blue number. Finished steps stay open
-until you click their title. A restored session opens at its first unfinished step.
+folds: the next step opens after each main action (blue button) and scrolls into view. A
+finished step shows a green ✓ and a one-line summary (*10 lanes, gel area marked*, *38 bands,
+3 to check*, *NEB 1 kb Plus, lane(s) 1, 10*); the next step has a blue number, later ones a grey
+one. Steps never fold by themselves: click a step's title to fold or open it. A restored
+session opens at its first unfinished step.
 
 **Undo** (↶ Undo next to Log, or Ctrl+Z / ⌘Z when no text field has the focus): back to the state
 before the last action - lanes, bands, all settings incl. the ladder, and the figure labels;
@@ -148,11 +149,12 @@ when you close it, and restores them at the next start. **Help ▸ Reset window 
 back to the default at the next start. (As a plugin inside napari, napari manages the window.)
 
 **Easy / Expert mode** (switch at the top of the panel; your choice is remembered):
-- **Easy** shows only the essential steps: open the image (with **Rotate 90°** and the flip
-  buttons), set the lane count, detect lanes and bands, choose the ladder and marker lanes,
-  quantify, export, batch, and make the figure.
+- **Easy** shows only the essential steps: open the image (with **Rotate 90°**, the flip
+  buttons and **show reversed**), set the lane count, detect lanes and bands, correct them
+  with **Move / resize**, **Draw** and **Delete selected**, choose the ladder and marker lanes,
+  quantify, export, batch, and make the figure. **Undo**, **Log** and **Help** are always there.
 - **Expert** adds:
-  - skew and dark-band (invert) controls
+  - skew and dark-band controls (*dark bands* changes the analysis; *show reversed* only the view)
   - background and detection settings
   - re-detecting bands in a single lane
   - editing ladder sizes and masses

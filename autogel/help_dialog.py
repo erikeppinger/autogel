@@ -133,10 +133,12 @@ TOUR = [
      "remembered.", "btn_easy"),
     ("What is happening?",
      "This line always tells you what autogel is doing or has just done. **Log** shows every "
-     "step for this gel – useful to retrace what you did.", "lbl_status"),
+     "step for this gel – useful to retrace what you did.\n\n**↶ Undo** (or Ctrl+Z) takes back "
+     "the last change.", "lbl_status"),
     ("1  Your picture",
      "Click **Open image…**. autogel turns the picture so the lanes run from top to bottom. "
-     "If it is the wrong way round, use **Rotate 90°** or the flip buttons.\n\n"
+     "If it is the wrong way round, use **Rotate 90°** or the flip buttons. **Show reversed** "
+     "swaps dark and light on the screen only.\n\n"
      "Tip: use the original file from the imaging device (usually .tif), not a screenshot.",
      "grp_image"),
     ("2  Lanes",
@@ -147,7 +149,9 @@ TOUR = [
     ("3  Bands",
      "Click **Detect bands (all lanes)**. Grey boxes are bands autogel is unsure about; "
      "**Next band to check** takes you to them one by one. **AI second opinion** double-checks "
-     "the bands on your computer.\n\nCorrect bands with the same three buttons as lanes.", "grp_bands"),
+     "the bands on your computer.\n\nCorrect bands with the same three buttons as lanes.\n\n"
+     "The graph at the bottom shows each lane; **Copy graph** or the Word / PowerPoint / Excel "
+     "buttons next to it take it into your documents.", "grp_bands"),
     ("4  Marker",
      "Choose your **ladder** and enter the **marker lane(s)**, then click "
      "**Calibrate & quantify**. autogel then knows the size of every band, and with the amounts "
@@ -159,8 +163,10 @@ TOUR = [
      "pictures; with a **sample sheet** each gel can have its own layout.", "grp_results"),
     ("6  Figure",
      "For your lab book or a talk: add **texts** and **arrows**, drag the lane names where you "
-     "want them and give them an **angle**. **Preview** shows the result; **Save figure…** saves "
-     "a picture and a version you can still edit in PowerPoint.", "grp_figure"),
+     "want them and give them an **angle**. Select bands and click **Size labels for selected "
+     "bands** to show their sizes. **Preview** shows the result; **Save figure…** saves a picture "
+     "and a version you can still edit in PowerPoint; **Copy figure** or **Insert into** Word, "
+     "PowerPoint or Excel puts it straight into your document.", "grp_figure"),
     ("Help is always here",
      "**Help** opens this tour again, the user guide (also works without internet), the full "
      "manual, and a form to report a problem or suggest an idea.", "btn_help"),

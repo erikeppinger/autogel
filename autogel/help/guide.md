@@ -180,10 +180,11 @@ Turn the analysed gel into a clean picture for your lab book, a talk or a paper.
 
 - **Copy figure** puts the figure on the clipboard: paste it with Ctrl+V (⌘V on a Mac) into
   Word, PowerPoint, Excel, OneNote or your electronic lab notebook.
-- **Insert into Word, PowerPoint or Excel** (one button each) puts it straight into the open file: Word at the cursor, PowerPoint on a
-  new slide after the current one, Excel at the selected cell. If that does not work (the
-  program is not open, or your computer does not allow it), the figure is still on the
-  clipboard, so you can paste it yourself.
+- **Insert into Word, PowerPoint or Excel** (one button each) puts it straight into the open
+  file: Word at the cursor, PowerPoint on a new slide after the current one, Excel at the
+  selected cell. If that does not work (the program is not open, or your computer does not
+  allow it), the figure is still on the clipboard, so you can paste it yourself.
+- If another program is using the clipboard at that moment, autogel says so: just try again.
 
 Your texts, arrows and moved names are kept when you save the session.
 
@@ -201,15 +202,17 @@ Your texts, arrows and moved names are kept when you save the session.
 |---|---|
 | Lanes run sideways | Click **Rotate 90°** |
 | Too many or too few lanes | Type the right **number of lanes** and click **Detect lanes** again, or correct the boxes by hand |
-| Lanes have the wrong width | Resize the boxes by hand (layer **lanes**, arrow tool) |
+| Lanes have the wrong width or place | **Move / resize** under **Detect lanes**, then drag the box or its edges |
 | Tray edges or wells marked as bands | Click **Mark the gel area…** and drag a box around the gel only |
-| Spots or dust found as bands | Delete them (layer **bands**), or in Expert mode raise **min. height vs. gel** to ignore weak bands |
-| A faint band is missing | Draw it (layer **bands**, rectangle tool), or try **AI second opinion** |
+| Wells marked as bands after ticking *dark bands (Coomassie)* | Untick it: it is meant for gels whose bands are darker than the gel. To only see the picture reversed, use **show reversed** |
+| Spots or dust found as bands | Select them (**Move / resize**) and click **Delete selected**, or in Expert mode raise **min. height vs. gel** to ignore weak bands |
+| A faint band is missing | **Draw** in step 3 and drag a box around it, or try **AI second opinion** |
+| You changed something by mistake | **↶ Undo** at the top, or Ctrl+Z (⌘Z on a Mac) |
 | Many grey boxes | Click **Next band to check ▸** and go through them one by one |
 | Gels in a batch have different layouts | Use **Make sample sheet…** and **Batch with sample sheet…** |
 | Sizes look wrong | Check the chosen ladder and marker lanes; read the message after **Calibrate & quantify** |
 | A band is marked *saturated* | Its amount is too low – take a shorter exposure if you need it |
-| autogel feels slow | Close other programs; very large pictures are reduced automatically |
+| autogel feels slow | Close other programs; very large pictures are reduced automatically. With background *none* (Expert), untick **split touching bands by peak fit** if it is still slow |
 
 # More help
 

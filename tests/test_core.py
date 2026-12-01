@@ -1082,3 +1082,10 @@ def test_band_size_label_text_and_annotation():
     items = clean_annotations([one, dict(one), {"kind": "bandsize", "lane": -1, "y": 5},
                                {"kind": "bandsize", "lane": "x"}])
     assert items == [{"kind": "bandsize", "lane": 3, "y": 101.3}]           # duplicates and junk dropped
+
+
+def test_new_log_steps_read_as_plain_sentences():
+    from autogel.report import describe
+    assert describe({"step": "undo"}) == "Undo: the last change was taken back"
+    msg = "Lane graph inserted into Notes.docx at the cursor."
+    assert describe({"step": "insert_lane_graph", "params": {"app": "word", "lanes": [2]}, "result": msg}) == msg

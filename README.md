@@ -10,17 +10,20 @@ interactive **napari** editor for corrections. Built on numpy/scipy, no GPU need
   size-dependent response curve
 - Ladder library (curated + ApE + your own): ladder suggestion from the band pattern,
   import/export, "suggest for library" via GitHub, in-app library update
-- Edit lanes and bands directly on the image; every step is logged and replayable
+- Edit lanes and bands directly on the image (Move / Draw / Delete buttons, Undo); every step is
+  logged and replayable
 - Several gels per image (side by side and/or stacked)
 - Batch processing; a sample sheet (Excel/CSV) gives each gel its own lanes, ladder and names;
   compare gels through a reference sample on every gel
 - "Next band to check" walks through doubtful bands; "Mark the gel area" when the photo shows
   the tray; exposure and edit history read from the imager's TIFF
 - Export: CSV / XLSX tables, lane profiles (CSV + PDF), annotated image, lab-book report
-  (Markdown), JSON Lines log, session file
+  (Markdown), JSON Lines log, session file; lane graphs copied or inserted into Word, PowerPoint
+  or Excel
 - Figure for the lab book or a paper: movable, rotatable lane names, texts and arrows with
-  their own size, colour and bold, one font; ladder sizes, dark bands on white; saved as PNG and
-  as an editable SVG (PowerPoint, Inkscape)
+  their own size, colour and bold, one font; ladder sizes and size labels for chosen bands, dark
+  bands on white; saved as PNG and as an editable SVG (PowerPoint, Inkscape), copied, or inserted
+  straight into Word, PowerPoint or Excel
 
 **Windows, no command line:**
 1. Download **[autogel-main.zip](https://github.com/erikeppinger/autogel/archive/refs/heads/main.zip)**

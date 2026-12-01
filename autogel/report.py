@@ -53,8 +53,10 @@ def describe(e: dict) -> str:
         return f"Notes on the picture: {r}"
     if s == "save_figure":
         return f"Figure saved: {r}"
-    if s == "insert_figure":
+    if s in ("insert_figure", "insert_lane_graph"):
         return r
+    if s == "undo":
+        return "Undo: the last change was taken back"
     if s == "detect_bands":
         lanes = p.get("lanes")
         where = "all lanes" if not lanes else f"lane(s) {', '.join(map(str, lanes))}"
