@@ -1052,7 +1052,7 @@ def test_tray_rim_above_glowing_wells(tmp_path):
 
 
 def test_peak_fit_volumes_are_reused_until_something_relevant_changes(tmp_path, monkeypatch):
-    # user report 2026-12-02: minutes per click on a tray gel; the fits ran twice per quantify
+    # user report 2026-12-01: minutes per click on a tray gel; the fits ran twice per quantify
     ga = run(_doublet_gel(tmp_path, 14, 4), n_lanes=10, deconvolve=True)
     calls = []
     real = GelAnalysis._volumes_compute

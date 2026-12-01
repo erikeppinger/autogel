@@ -1165,7 +1165,7 @@ def test_guide_is_plain_language():
         assert word not in text, word
 
 
-# ----------------------------------------------------------------- 2026-12-02 user requests
+# ----------------------------------------------------------------- 2026-12-01 user requests (2)
 def test_ladder_change_updates_without_requantifying(ui):
     # user report: a new ladder showed in the export but not in the preview
     w, v, msgs, _ = ui

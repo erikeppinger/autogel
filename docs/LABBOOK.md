@@ -112,7 +112,26 @@ replayable log.
 
 ## 6. Change log
 
-### 0.5.2.dev3 – 2026-12-02 – branch `develop`: speed, reversed view, band sizes, graph out, undo
+### 0.5.2 – 2026-12-01 – release: `develop` moved to `main`
+User decision: release the work since 0.5.1 (0.5.2.dev0 – dev3 below). What changed for users:
+- **Calmer panel:** the steps fold; a finished step shows a green ✓ and a one-line summary, the
+  next one a blue number; one blue main button per step. Steps never fold by themselves.
+- **Correcting without napari's tools:** *Move / resize*, *Draw* and *Delete selected* for lanes and
+  bands, in Easy mode too; **Undo** (button and Ctrl+Z).
+- **Into your documents:** *Copy figure* and *Insert into* Word / PowerPoint / Excel (Windows; on
+  macOS untested with real Office); the same for the lane graph (several lanes stacked);
+  **size labels for selected bands** in the figure.
+- **Faster:** the peak fit that splits touching bands took minutes on a tray gel with background
+  *none*; now seconds, with the same results.
+- **Show reversed:** dark ↔ light on screen only (the Coomassie box changes the analysis).
+- **Fixes:** the gel-area box was cut off mid-drag; unticking *only the gel* did nothing;
+  pictures opened with *File ▸ Open* were ignored; a new ladder showed in the export but not in
+  the figure preview; tray rims above glowing wells were taken as the well row; copies to a busy
+  clipboard were lost without a word. Fewer layers in the layer list; lane graph with axis labels.
+Before release: full test suite incl. the lab gels (216 passed), band benchmark (same as 0.5.1:
+recall 0.924 / 0.837 / 0.830), installer check on Windows, macOS and Linux (GitHub, passed).
+
+### 0.5.2.dev3 – 2026-12-01 – branch `develop`: speed, reversed view, band sizes, graph out, undo
 User feedback on the new panel (tray gel *InGelo-Produkte*, 2592 × 1944):
 
 - **Slow:** Detect bands 90 s and Quantify 208 s in the panel (the analysis behind them < 1 s).

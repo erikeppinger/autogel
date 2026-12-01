@@ -701,7 +701,7 @@ Options of `run`:
 | routine lab gels (JPEG) | 84 % | 50 % |
 | gels from five other labs (incl. 5 images with gels side by side) | 83 % | 38 % |
 
-(Version 0.5.1, lane count given. The band checker marks the doubtful ones in grey; see 3.3.)
+(Version 0.5.2, lane count given; same as 0.5.1. The band checker marks the doubtful ones in grey; see 3.3.)
 
 - The automatic 90° decision was wrong on 1 of 95 images (version 0.3.0: 4), and that image
   got the *Lane direction uncertain* warning. Check that the lanes run top to bottom and click
