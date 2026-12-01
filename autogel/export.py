@@ -53,9 +53,10 @@ def plot_lane(ga: GelAnalysis, i: int, ax, df: pd.DataFrame | None = None):
                 lab += f"\n{sub.iloc[k][sc[0]]:.0f}"
         ax.annotate(lab, (b.y, pr["corr"][sel].max() if sel.any() else 0), ha="center",
                     va="bottom", fontsize=6)
-    ax.set_xlabel("migration (px from top of oriented image)")
-    ax.set_ylabel("integrated intensity")
-    ax.set_title(f"Lane {i + 1}: {ga.lanes[i].name}", fontsize=9)
+    ax.set_xlabel("position down the gel (pixels from the top)", fontsize=7)
+    ax.set_ylabel("brightness\n(sum across lane)", fontsize=7)
+    ax.tick_params(labelsize=6)
+    ax.set_title(f"Lane {i + 1}: {ga.lanes[i].name}", fontsize=8)
     ax.legend(fontsize=6, loc="upper right")
 
 

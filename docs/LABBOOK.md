@@ -112,6 +112,32 @@ replayable log.
 
 ## 6. Change log
 
+### 0.5.2.dev2 – 2026-12-01 – branch `develop`: a calmer panel with folding steps
+User request: the left side looked overloaded; build the redesign, but keep the lane graph
+(chromatogram style) and give it axis labels; lanes and bands must stay editable in Easy mode.
+
+- **Folding steps** (`autogel/steps.py`): Picture, Lanes, Bands, Ladder, Results, Figure (and
+  Compare lanes, Display) are sections with a header button. After each main action the next
+  step opens and the finished ones fold; a finished step shows ✓ and a one-line summary
+  (*10 lanes, gel area marked*, *38 bands, 3 to check*). The current step has a blue outline.
+  A restored session opens at its first unfinished step; the tour unfolds the step it explains
+  and frames the whole section.
+- **One main button per step** in blue (Open image…, Detect lanes, Detect bands, Calibrate &
+  quantify, Export…, Save figure…); the status line is a tinted strip.
+- **Edit buttons** in the Lanes and Bands steps, in both modes: *Move / resize*, *Draw*,
+  *Delete selected*. They pick the layer and napari's tool, so nobody needs to know napari's
+  icons; with nothing selected, *Delete selected* says what to do instead. napari's layer list
+  and tools are **not** hidden (decision: the user wants editing in Easy mode).
+- **Lane graph** kept as it is, with plain axis labels: *position down the gel (pixels from the
+  top)* and *brightness (sum across lane)*.
+- The sections replace the group boxes' frames and side margins, so the panel fits its usual
+  width without a sideways scroll bar (minimum 310 px in Easy, 366 px in Expert).
+- **Tested:** GUI tests press the real buttons: folding and auto-advance through a whole gel,
+  summaries, Easy/Expert, the edit buttons on lanes and bands (incl. nothing selected), a
+  restored session, the tour; tests that check Easy/Expert visibility now open the step first.
+  The panel was rendered at every step in a shown window (off-screen) and looked right; in a
+  hidden window Qt lays out an opened step late, which only affects off-screen pictures.
+
 ### 0.5.2.dev1 – 2026-12-01 – branch `develop`: figure into Word, PowerPoint, Excel
 User request: put the figure into Word, Excel or PowerPoint with buttons, also on macOS.
 

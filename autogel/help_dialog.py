@@ -125,7 +125,9 @@ TOUR = [
     ("Welcome",
      "This short tour shows you around the autogel panel. You work through it from top to "
      "bottom: open a picture, find the lanes, find the bands, choose your ladder, save the "
-     "results.\n\nYou can leave the tour at any time and start it again from **Help**.", None),
+     "results.\n\nEach step folds open when it is next, and shows a ✓ and a short summary when "
+     "it is done. Click a step's title to open or close it.\n\nYou can leave the tour at any "
+     "time and start it again from **Help**.", None),
     ("Easy or Expert",
      "**Easy** shows only what most gels need. **Expert** adds more settings. Your choice is "
      "remembered.", "btn_easy"),
@@ -139,13 +141,13 @@ TOUR = [
      "grp_image"),
     ("2  Lanes",
      "Type the **number of lanes** (including ladder lanes) and click **Detect lanes**. "
-     "Each lane gets a box.\n\nTo correct a lane, click **lanes** in the layer list on the left "
-     "and move, resize, delete or draw boxes in the picture.\n\nThe picture shows the tray too? "
+     "Each lane gets a box.\n\nTo correct a lane: **Move / resize**, then drag the box in the "
+     "picture; **Draw** adds a lane; **Delete selected** removes it.\n\nThe picture shows the tray too? "
      "**Mark the gel area…** and drag a box around the gel.", "grp_lanes"),
     ("3  Bands",
      "Click **Detect bands (all lanes)**. Grey boxes are bands autogel is unsure about; "
      "**Next band to check** takes you to them one by one. **AI second opinion** double-checks "
-     "the bands on your computer.\n\nCorrect bands like lanes, in the layer **bands**.", "grp_bands"),
+     "the bands on your computer.\n\nCorrect bands with the same three buttons as lanes.", "grp_bands"),
     ("4  Marker",
      "Choose your **ladder** and enter the **marker lane(s)**, then click "
      "**Calibrate & quantify**. autogel then knows the size of every band, and with the amounts "
@@ -214,7 +216,14 @@ class TourDialog(QDialog):
         self.lbl_count.setText(f"{k + 1} of {len(TOUR)}")
         self.btn_back.setEnabled(k > 0)
         self.btn_next.setText("Finish" if k == len(TOUR) - 1 else "Next")
-        self._frame(getattr(self.panel, target, None) if target else None)
+        w = getattr(self.panel, target, None) if target else None
+        # steps fold away: unfold the step and frame the whole section (header and content)
+        for key, attr, _n, _t in getattr(self.panel, "STEP_SPECS", ()):
+            if attr == target and getattr(self.panel, "steps", {}).get(key) is not None:
+                self.panel.open_step(key)
+                w = self.panel.steps[key]
+                break
+        self._frame(w)
 
     def _frame(self, w: QWidget | None):
         if self._framed is not None:

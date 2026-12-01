@@ -55,6 +55,12 @@ def ui(tmp_path, monkeypatch):
     pump(0.2)
 
 
+def open_all(w):
+    """Unfold every step, so visibility checks test Easy/Expert and not folding."""
+    for key in w.steps:
+        w.open_step(key)
+
+
 def ready(w, n=10):
     w.sp_lanes.setValue(n)
     w.detect_lanes()
@@ -70,6 +76,7 @@ def ready(w, n=10):
 def test_mode_switch_hides_expert_controls_and_persists(ui):
     w, v, msgs, _ = ui
     from qtpy.QtCore import QSettings
+    open_all(w)
     assert not w.cb_bg.isVisibleTo(w) and w.cb_preset.isVisibleTo(w)
     w.btn_expert.setChecked(True)
     assert w.cb_bg.isVisibleTo(w) and w.ed_sizes.isVisibleTo(w)
@@ -81,6 +88,80 @@ def test_mode_switch_hides_expert_controls_and_persists(ui):
     btns = {b.text(): b for b in w.findChildren(QPushButton)}
     assert all(btns[t].isVisibleTo(w) for t in ("Rotate 90°", "Flip ↔", "Flip ↕"))
     assert not w.sp_angle.isVisibleTo(w) and not w.chk_invert.isVisibleTo(w)
+
+
+def test_steps_fold_advance_and_summarise(ui):
+    # redesign: one step open at a time, the next one opens after each main action
+    w, v, msgs, _ = ui
+    sec = w.steps
+    assert list(sec) == ["image", "lanes", "bands", "marker", "compare", "display", "results", "figure"]
+    assert sec["image"].done and sec["lanes"].expanded and not sec["image"].expanded
+    assert sec["lanes"].current and "gel.tif" in sec["image"].header.text()
+    assert not w.sp_lanes.isVisibleTo(w) or sec["lanes"].expanded
+    sec["image"].header.click()                                    # the user can unfold any step
+    assert sec["image"].expanded and w.grp_image.isVisibleTo(w)
+    sec["image"].header.click()
+    assert not w.grp_image.isVisibleTo(w)
+    w.sp_lanes.setValue(10)
+    w.detect_lanes()
+    assert sec["lanes"].done and sec["bands"].expanded and not sec["lanes"].expanded
+    assert "10 lanes" in sec["lanes"].header.text() and sec["bands"].current
+    w.detect_bands()
+    assert sec["bands"].done and sec["marker"].expanded and "bands" in sec["bands"].header.text()
+    w.ed_marker_lanes.setText("1, 10")
+    w.cb_preset.setCurrentText("custom")
+    w.ed_sizes.setText(", ".join(map(str, SIZES)))
+    w.quantify()
+    assert sec["marker"].done and sec["results"].expanded and sec["results"].current
+    assert "lane(s) 1, 10" in sec["marker"].summary
+    # main buttons stand out, the status line is a strip; the Display section is Expert only
+    from qtpy.QtWidgets import QPushButton
+    prim = {b.text() for b in w.findChildren(QPushButton) if b.objectName() == "primary"}
+    assert {"Open image…", "Detect lanes", "Detect bands (all lanes)", "Export…", "Save figure…"} <= prim
+    assert w.lbl_status.objectName() == "statusStrip"
+    assert not sec["display"].isVisibleTo(w)
+    w.btn_expert.setChecked(True)
+    assert sec["display"].isVisibleTo(w)
+
+
+def test_edit_buttons_for_lanes_and_bands(ui):
+    # lanes and bands can be corrected in Easy mode without knowing napari's tool icons
+    w, v, msgs, _ = ui
+    ready(w)
+    w.open_step("lanes")
+    w.open_step("bands")
+    for name in ("lanes", "bands"):
+        for mode in ("select", "add_rectangle", "delete"):
+            assert getattr(w, f"btn_{name}_{mode}").isVisibleTo(w)
+    w.btn_lanes_add_rectangle.click()
+    assert v.layers.selection.active is v.layers["lanes"] and v.layers["lanes"].mode == "add_rectangle"
+    assert "Drag a new lane box" in w.lbl_status.text()
+    w.btn_bands_select.click()
+    bl = v.layers["bands"]
+    assert v.layers.selection.active is bl and bl.mode == "select"
+    n = len(w.ga.bands)
+    bl.selected_data = set()
+    w.btn_bands_delete.click()                                  # nothing selected: a hint, no change
+    assert len(w.ga.bands) == n and "Select the band" in w.lbl_status.text()
+    bl.selected_data = {0, 1}
+    w.btn_bands_delete.click()
+    pump()
+    assert len(w.ga.bands) == n - 2
+    ll = v.layers["lanes"]
+    w.btn_lanes_select.click()
+    ll.selected_data = {9}
+    w.btn_lanes_delete.click()
+    pump()
+    assert len(w.ga.lanes) == 9
+
+
+def test_lane_graph_has_axis_labels(ui):
+    w, v, msgs, _ = ui
+    ready(w)
+    w.profile.btn_next.click()                         # the graph in the panel, as the user sees it
+    ax = w.profile.ax
+    assert "position down the gel" in ax.get_xlabel() and "brightness" in ax.get_ylabel()
+    assert w.profile.lane == 1 and ax.get_title().startswith("Lane 2")
 
 
 def test_status_line_and_log_panel(ui):
@@ -394,6 +475,7 @@ def test_export_and_session_buttons(ui, monkeypatch):
     for suffix in ("_report.md", "_log.jsonl", "_bands.csv", "_annotated.png", "_session.json"):
         assert "gel" + suffix in names
     assert "Exported" in w.lbl_status.text()
+    assert w.steps["results"].done and w.steps["results"].summary == "exported"
     sess = str(tmp / "s.json")
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (sess, ""))
     w.save_session()
@@ -403,6 +485,10 @@ def test_export_and_session_buttons(ui, monkeypatch):
     w._open_session_dialog()
     assert len(w.ga.bands) == n and "Session restored" in w.lbl_status.text()
     assert w.ed_marker_lanes.text() == "1, 10"
+    # a restored session opens at its first unfinished step
+    cur = [k for k, sec in w.steps.items() if sec.current]
+    assert w.steps["bands"].done and len(cur) == 1 and w.steps[cur[0]].expanded
+    assert not w.steps["image"].expanded and not w.steps["results"].done
 
 
 def test_size_range_control(ui):
@@ -553,6 +639,7 @@ def test_mark_gel_area(ui):
     # user report: tray edges taken for wells and bands; the fix is a box around the gel
     w, v, msgs, tmp = ui
     ready(w)
+    w.open_step("lanes")
     assert w.btn_gel_area.isVisibleTo(w)                  # Easy mode too
     assert "analysed region" not in v.layers               # made only when needed
     rl = w._ensure_layer("analysed region")
@@ -778,6 +865,7 @@ def test_window_layout_is_remembered():
 def test_next_band_to_check(ui):
     w, v, msgs, tmp = ui
     ready(w)
+    w.open_step("bands")
     assert w.btn_next_check.isVisibleTo(w)            # in Easy mode too
     w.df = w.df.assign(band_probability=1.0)
     w.btn_next_check.click()
@@ -883,6 +971,7 @@ def test_curved_lanes_drawn_and_editable(ui):
 def test_new_band_and_mass_options_reach_the_analysis(ui, tmp_path, monkeypatch):
     w, v, msgs, _ = ui
     w.btn_expert.setChecked(True)
+    open_all(w)
     for chk in (w.chk_floor, w.chk_deconv, w.chk_shoulder, w.chk_curved):
         assert chk.isVisibleTo(w)
     w.chk_floor.setChecked(False)
@@ -1004,6 +1093,7 @@ def test_ai_button_and_checker_spin(ui, monkeypatch):
     assert len(v.layers["bands"].data) == len(w.ga.bands)
     assert any(e["step"] == "ai_review" for e in w.ga.log)
     w.btn_expert.setChecked(True)
+    w.open_step("bands")
     assert w.sp_checker.isVisibleTo(w)
     w.sp_checker.setValue(0.3)
     w.detect_bands()
@@ -1034,13 +1124,19 @@ def test_help_menu_guide_and_tour(ui, monkeypatch):
     # tour: every step points at an existing part of the panel; the frame is removed again
     w.show_tour()
     t = w._tour
-    css = {n: getattr(w, n).styleSheet() for _, _, n in help_dialog.TOUR if n}
+    # a step of the panel is framed as a whole (header and content) and unfolded first
+    section = {attr: w.steps[key] for key, attr, _n, _t in w.STEP_SPECS}
+    framed = {n: section.get(n, getattr(w, n)) for _, _, n in help_dialog.TOUR if n}
+    css = {n: f.styleSheet() for n, f in framed.items()}
     for k, (_, _, target) in enumerate(help_dialog.TOUR):
         t.go(k)
         if target:
-            assert getattr(w, target) is t._framed and "E69F00" in getattr(w, target).styleSheet()
+            f = framed[target]
+            assert f is t._framed and "E69F00" in f.styleSheet()
+            if target in section:
+                assert f.expanded and getattr(w, target).isVisibleTo(w)
     t.close()
-    assert all(getattr(w, n).styleSheet() == c for n, c in css.items())
+    assert all(f.styleSheet() == css[n] for n, f in framed.items())
 
 
 def test_guide_is_plain_language():

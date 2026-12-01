@@ -120,7 +120,11 @@ Start the GUI:
 autogel gui                     # or: autogel gui path\to\gel.tif
 ```
 
-The **autogel** panel on the right guides you from top to bottom.
+The **autogel** panel on the right guides you from top to bottom. Each step is a section that
+folds: the next step opens after each main action (blue button) and finished steps fold away,
+showing a ✓ and a one-line summary (*10 lanes, gel area marked*, *38 bands, 3 to check*,
+*NEB 1 kb Plus, lane(s) 1, 10*). Click a step's title to open or close it. A restored session
+opens at its first unfinished step.
 
 **Help inside the app:** **Help ▾** next to Easy/Expert opens
 - **Quick tour** – a short walk through the panel; each step frames the part it explains
@@ -177,10 +181,14 @@ back to the default at the next start. (As a plugin inside napari, napari manage
      two explains the bands better. The log says which (*lanes from the bands* or *regular comb*).
    - Lanes start at the wells, also when the gel is smaller than the picture and its top edge
      shows as a bright line.
-3. To correct lanes, select the **lanes** layer in the layer list and use napari's tools:
-   - *select* (arrow) to move or resize a lane
-   - *delete* to remove a selected lane
-   - *rectangle* to draw a new lane
+3. To correct lanes, use the buttons under **Detect lanes** (both modes). They select the
+   **lanes** layer and the napari tool for you:
+   - **Move / resize** (napari's *select* tool): click a lane, drag it or its handles;
+     Shift+click selects several
+   - **Draw** (*rectangle* tool): drag a new lane
+   - **Delete selected**: removes the selected lane(s)
+
+   napari's own layer list and tools on the left work as before.
 
    Changes apply about half a second after you stop editing.
 
@@ -288,7 +296,8 @@ back to the default at the next start. (As a plugin inside napari, napari manage
     It is stored in your `.autogel` folder and checked against its checksum.
   - **Privacy:** no image ever leaves your computer.
 - **Re-detect bands in selected lane** re-runs detection for one lane, e.g. after you moved it.
-- To correct bands, select the **bands** layer:
+- To correct bands, use **Move / resize**, **Draw** and **Delete selected** in the Bands step
+  (or select the **bands** layer and use napari's tools):
   - Each rectangle is one band. Its **height is the integration range**.
   - Resize a rectangle to change what is summed, delete it to drop the band, or draw a new
     rectangle inside a lane to add a band.
@@ -298,7 +307,8 @@ back to the default at the next start. (As a plugin inside napari, napari manage
     or the **arrow keys** after clicking into the plot.
   - **Hover over a peak** to outline that band and its lane in the image (pink).
   - Selecting a lane or band in the image switches the plot to that lane.
-- The plot shows:
+- The plot shows (x axis: position down the gel in pixels from the top; y axis: brightness
+  summed across the lane):
   - raw signal, background and corrected signal
   - shaded integration ranges
   - band numbers and sizes

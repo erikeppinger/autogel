@@ -12,6 +12,10 @@ You go through the panel on the right from top to bottom:
 5. **Results** – save the table and the picture
 6. **Figure** – a clean picture for your lab book or a talk, with names, texts and arrows
 
+Each step opens when it is next. A finished step folds away and shows a ✓ and a short summary
+(for example *10 lanes*); click its title to open it again. The blue button in each step is
+the main action.
+
 You can correct anything autogel did, directly in the picture. Nothing is changed in your
 original file.
 
@@ -67,8 +71,12 @@ bands in the dark) can be combined with **Add image…**.
   missing, drag a corner of the box. To analyse the whole picture again, untick
   **only the gel**.
 
-**To correct a lane:** click **lanes** in the layer list on the left, then use the arrow tool to
-move or resize a box, the delete key to remove it, or the rectangle tool to draw a new one.
+**To correct a lane**, use the buttons under **Detect lanes**:
+- **Move / resize**, then click a lane box in the picture and drag it, or drag its edges
+  (Shift+click selects several).
+- **Draw**, then drag a new box in the picture.
+- **Delete selected** removes the selected box(es).
+
 Changes take effect half a second after you stop.
 
 # Step 3: Bands
@@ -81,9 +89,12 @@ Changes take effect half a second after you stop.
   missed (shown in green). It runs on your computer; the picture is not sent anywhere. The
   first time, it asks before downloading what it needs.
 
-**To correct a band:** click **bands** in the layer list, then move, resize, delete or draw
-boxes as for lanes. Hover over a peak in the lane graph at the bottom to see which band it is.
-Use the arrow keys or the mouse wheel over the graph to go from lane to lane.
+**To correct a band:** use **Move / resize**, **Draw** and **Delete selected** in this step, as for
+lanes. A band's box height is the part that is measured.
+
+**The lane graph** at the bottom shows the brightness along the lane (summed across its width)
+against the position down the gel; each peak is a band. Hover over a peak to see which band it
+is. Use the arrow keys or the mouse wheel over the graph to go from lane to lane.
 
 # Step 4: Marker (ladder)
 

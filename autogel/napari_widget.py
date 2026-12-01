@@ -284,7 +284,7 @@ class AutogelWidget(QWidget):
         row = QHBoxLayout()
         self.lbl_status = QLabel("Open a gel image to start. New here? Help ▸ Quick tour.")
         self.lbl_status.setWordWrap(True)
-        self.lbl_status.setStyleSheet("color: #56B4E9")
+        self.lbl_status.setObjectName("statusStrip")
         row.addWidget(self.lbl_status, 1)
         self.btn_log = QPushButton("Log ▸")
         self.btn_log.setCheckable(True)
@@ -406,6 +406,7 @@ class AutogelWidget(QWidget):
         b = QPushButton("Detect lanes")
         b.clicked.connect(self.detect_lanes)
         f.addRow(b)
+        f.addRow(self._edit_row("lanes"))
         self.ed_names = QLineEdit()
         self.ed_names.setPlaceholderText("lane names, comma separated (optional)")
         self.ed_names.editingFinished.connect(self._names_changed)
@@ -479,6 +480,7 @@ class AutogelWidget(QWidget):
                      "bands it sees where autogel has none are added (green). Check and correct them as usual.")
         b.clicked.connect(self.ai_second_opinion)
         f.addRow(b)
+        f.addRow(self._edit_row("bands"))
         b = QPushButton("Next band to check  ▸")
         b.setToolTip("Jumps to the next band worth a look: grey bands autogel is unsure about (most "
                      "doubtful first), then bands the AI suggested (green). Keep it, move it, or press "
@@ -490,9 +492,8 @@ class AutogelWidget(QWidget):
         b.clicked.connect(self._redetect_selected)
         f.addRow(b)
         self._expert_items.append((f, b))
-        hint = QLabel("Edit in the viewer: select the 'lanes' or 'bands' layer, then move/resize/"
-                      "delete rectangles, or draw new ones (rectangle tool). Band height = "
-                      "integration range. Changes apply automatically and are logged.")
+        hint = QLabel("A band's box height is the part that is measured. Your changes take "
+                      "effect at once and are logged.")
         hint.setWordWrap(True)
         hint.setStyleSheet("color: gray")
         f.addRow(hint)
@@ -600,6 +601,7 @@ class AutogelWidget(QWidget):
 
         # --- display
         g = QGroupBox("Compare lanes")
+        self.grp_compare = g
         f = QFormLayout(g)
         self.cb_norm = QComboBox()
         self.cb_norm.addItems(list(NORM_METHODS))
@@ -643,6 +645,7 @@ class AutogelWidget(QWidget):
         lay.addWidget(g)
 
         g = QGroupBox("Display")
+        self.grp_display = g
         f = QFormLayout(g)
         self.cb_palette = QComboBox()
         self.cb_palette.addItems(list(PALETTES))
@@ -653,7 +656,6 @@ class AutogelWidget(QWidget):
         self.chk_all_labels.toggled.connect(lambda _: self._update_band_labels())
         f.addRow(self.chk_all_labels)
         lay.addWidget(g)
-        self._expert_items.append((None, g))
 
         # --- results
         g = QGroupBox("5  Results")
@@ -810,6 +812,7 @@ class AutogelWidget(QWidget):
         f.addRow(row)
         lay.addWidget(g)
         lay.addStretch()
+        self._make_sections(lay, inner)
 
         sc = QScrollArea()
         sc.setWidgetResizable(True)
@@ -827,6 +830,118 @@ class AutogelWidget(QWidget):
         # off the right side (Help, Log, second buttons) behind a sideways scrollbar
         need = inner.minimumSizeHint().width() + sc.verticalScrollBar().sizeHint().width() + 4
         self.setMinimumWidth(max(380, need))
+
+    # ------------------------------------------------------------ steps
+    STEP_SPECS = (("image", "grp_image", 1, "Picture"), ("lanes", "grp_lanes", 2, "Lanes"),
+                  ("bands", "grp_bands", 3, "Bands"), ("marker", "grp_marker", 4, "Ladder"),
+                  ("compare", "grp_compare", None, "Compare lanes"), ("display", "grp_display", None, "Display"),
+                  ("results", "grp_results", 5, "Results"), ("figure", "grp_figure", 6, "Figure for the lab book"))
+    PRIMARY = ("Open image…", "Detect lanes", "Detect bands (all lanes)", "Calibrate && quantify",
+               "Calibrate & quantify", "Export…", "Save figure…")
+
+    def _make_sections(self, lay, inner):
+        """The step groups become folding sections (steps.py); main buttons and status styled."""
+        from .steps import PANEL_STYLE, StepSection
+        self.steps: dict[str, StepSection] = {}
+        for key, attr, number, title in self.STEP_SPECS:
+            g = getattr(self, attr)
+            idx = lay.indexOf(g)
+            lay.removeWidget(g)
+            g.setTitle("")
+            g.setFlat(True)
+            g.setStyleSheet("QGroupBox { border: 0; margin: 0; padding: 0; }")
+            m = g.layout().contentsMargins()
+            g.layout().setContentsMargins(4, 2, 4, m.bottom())   # the section frames it already
+            sec = StepSection(title, g, number)
+            lay.insertWidget(idx, sec)
+            self.steps[key] = sec
+            sec.set_expanded(key == "image")
+        self._expert_items.append((None, self.steps["display"]))
+        for b in inner.findChildren(QPushButton):
+            if b.text() in self.PRIMARY:
+                b.setObjectName("primary")
+        inner.setStyleSheet(PANEL_STYLE)
+        self._update_steps()
+
+    def open_step(self, key: str, only: bool = False):
+        """Unfold a step (``only``: fold the finished numbered ones, as after a main action) and
+        scroll to it."""
+        sec = getattr(self, "steps", {}).get(key)
+        if sec is None:
+            return
+        if only:
+            for k, other in self.steps.items():
+                if k != key and other.number is not None and other.done:
+                    other.set_expanded(False)
+        sec.set_expanded(True)
+        self._update_steps()
+        QTimer.singleShot(0, lambda: self._scroll.ensureWidgetVisible(sec.header, 0, 40))
+
+    def _update_steps(self):
+        """✓, one-line summary and 'current' mark of every step."""
+        steps = getattr(self, "steps", None)
+        if not steps:
+            return
+        ga = self.ga
+        state = {k: (False, "") for k in steps}
+        if ga is not None:
+            H, W = ga.data.shape
+            state["image"] = (True, f"{os.path.basename(ga.path)}, {W} × {H}")
+            if ga.lanes:
+                state["lanes"] = (True, f"{len(ga.lanes)} lanes" + (", gel area marked" if ga.params.crop else ""))
+            if ga.bands:
+                n_check = len(self._check_keys())
+                state["bands"] = (True, f"{len(ga.bands)} bands" + (f", {n_check} to check" if n_check else ""))
+            if ga.calibrations:
+                lanes = ", ".join(map(str, ga.params.marker_lanes))
+                state["marker"] = (True, f"{ga.params.marker_preset or 'own ladder'}, lane(s) {lanes}")
+            elif ga.params.marker_lanes:
+                state["marker"] = (False, f"lane(s) {', '.join(map(str, ga.params.marker_lanes))}")
+            if getattr(self, "_exported", False):
+                state["results"] = (True, "exported")
+            notes = [a for a in ga.annotations if a["kind"] in ("text", "arrow")]
+            if notes:
+                state["figure"] = (True, f"{len(notes)} text(s) / arrow(s)")
+        current = next((k for k, sec in steps.items() if sec.number is not None and not state[k][0]), None)
+        for k, sec in steps.items():
+            done, summary = state[k]
+            sec.set_state(done=done, summary=summary, current=(k == current))
+
+    def _edit_row(self, layer: str):
+        """Move / draw / delete buttons that pick the layer and napari tool for the user, so lanes
+        and bands can be corrected without knowing napari's tool icons."""
+        row = QHBoxLayout()
+        what = "lane" if layer == "lanes" else "band"
+        for text, mode, tip in (("Move / resize", "select", f"Click a {what} box in the picture, then drag it "
+                                 "or its edge handles (Shift+click selects several)."),
+                                ("Draw", "add_rectangle", f"Drag a new {what} box in the picture."),
+                                ("Delete selected", None, f"Removes the selected {what} box(es).")):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _=False, m=mode: self._edit_layer(layer, m))
+            setattr(self, f"btn_{layer}_{(mode or 'delete')}", b)
+            row.addWidget(b)
+        return row
+
+    def _edit_layer(self, name: str, mode: str | None):
+        if not self._need() or name not in self.viewer.layers:
+            return
+        layer = self.viewer.layers[name]
+        self.viewer.layers.selection.active = layer
+        if mode is None:
+            if not len(layer.selected_data):
+                msg = f"Select the {name[:-1]} box(es) first: Move / resize, then click them."
+                self.lbl_status.setText("▸ " + msg)
+                self._info(msg)
+                return
+            layer.remove_selected()
+            return
+        layer.mode = mode
+        what = name[:-1]
+        msg = (f"Click a {what} box and drag it or its edge handles; Shift+click selects several."
+               if mode == "select" else f"Drag a new {what} box in the picture.")
+        self.lbl_status.setText("▸ " + msg)
+        self._info(msg)
 
     # ------------------------------------------------------------ help
     def reset_layout(self):
@@ -960,6 +1075,10 @@ class AutogelWidget(QWidget):
             ga = GelAnalysis.load_session(path, img)
         self._set_analysis(ga)
         self._sync_controls_from_params()
+        self._exported = False
+        self._update_steps()
+        steps = getattr(self, "steps", {})
+        self.open_step(next((k for k, s in steps.items() if s.current), "results"), only=True)
 
     def open_image(self, path: str, orientation: dict | None = None):
         p = self._params() if self.ga else Params(invert=None)
@@ -972,6 +1091,8 @@ class AutogelWidget(QWidget):
         with self._busy(f"Loading {os.path.basename(path)}"):
             ga = GelAnalysis(path, p, orientation=orientation)
             self._set_analysis(ga)
+        self._exported = False
+        self.open_step("lanes", only=True)
 
     def _ensure_layer(self, name: str):
         """The layer ``name``, created on first use with its event hooks. Only gels that need
@@ -1216,6 +1337,7 @@ class AutogelWidget(QWidget):
                 self.ga._log("confirm_lanes", {"n_lanes": n}, "user confirmed automatic lane count")
                 self._refresh_layers()
                 self._names_changed()
+                self.open_step("bands", only=True)
                 return
         with self._busy(f"Detecting {p.n_lanes} lanes"):
             self.ga.detect_lanes()
@@ -1228,6 +1350,7 @@ class AutogelWidget(QWidget):
             self.ga._log("confirm_lanes", {"n_lanes": p.n_lanes}, "user corrected lane count")
         self._refresh_layers()
         self._names_changed()
+        self.open_step("bands", only=True)
 
     def _tiers_changed(self, n: int):
         if self.ga is None:
@@ -1268,6 +1391,7 @@ class AutogelWidget(QWidget):
             self.ga.detect_bands()
             self._refresh_layers()
             self.quantify(silent=True)
+        self.open_step("marker", only=True)
 
     def _selected_lane(self) -> int | None:
         if "lanes" in self.viewer.layers:
@@ -1835,6 +1959,7 @@ class AutogelWidget(QWidget):
         self._fill_figure_layers()
         self._update_band_labels()
         self._lane_selected()
+        self._update_steps()
 
     def _update_band_labels(self):
         """Size labels for marker lanes and the selected lane (or all bands when ticked).
@@ -2296,6 +2421,8 @@ class AutogelWidget(QWidget):
         self.lbl_cal.setText("\n".join(msg))
         self._fill_table()
         self._refresh_layers()
+        if not silent and self.ga.calibrations:
+            self.open_step("results", only=True)
 
     def _fill_table(self):
         df = self.df
@@ -2331,6 +2458,8 @@ class AutogelWidget(QWidget):
             QMessageBox.critical(self, "autogel", f"Export failed:\n{e}")
             return
         self._info(f"exported to {out}")
+        self._exported = True
+        self._update_steps()
 
     def batch(self, images: list[str] | None = None, out_dir: str | None = None,
               sheet: list[dict] | None = None):
