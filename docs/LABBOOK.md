@@ -112,6 +112,52 @@ replayable log.
 
 ## 6. Change log
 
+### 0.5.2.dev3 – 2026-12-02 – branch `develop`: speed, reversed view, band sizes, graph out, undo
+User feedback on the new panel (tray gel *InGelo-Produkte*, 2592 × 1944):
+
+- **Slow:** Detect bands 90 s and Quantify 208 s in the panel (the analysis behind them < 1 s).
+  Cause: *split touching bands by peak fit*. With background *none* whole lanes count as one
+  touching group (up to 18 bands = 54 parameters), fitted with numerical derivatives and up to
+  4000 evaluations, and the volumes were computed twice per quantify (table + band checker)
+  and again on every ladder change. Fix: exact derivatives and a vectorised model, at most 300
+  evaluations (good fits converge in tens), volumes remembered until bands, lanes, picture or a
+  volume-relevant setting change. Now 3.7 s / 0.4 s. Volumes on the picture (both
+  orientations, background none and rolling ball) equal to before within 0.14 %.
+- **Wells in the lanes on the "reversed" picture:** the user switched *dark bands (Coomassie)*
+  on to see the gel reversed. That inverts the *analysis*: the glowing wells turn dark, the well
+  finder misses them and bands are found inside the wells. Not a detection bug; the user needs
+  a view-only reverse: **show reversed (dark ↔ light)** in step 1 (both modes, remembered)
+  changes only the gel layer's colours. The Coomassie box now says in its tooltip that it
+  changes the analysis.
+- **Step colours as in the mockup:** green ✓ in a dark-green circle for done steps, blue numbered
+  circle for the next step, grey outline for later ones; the summary in grey.
+- **No automatic folding:** the user feared it confuses; the next step still opens and scrolls
+  into view, finished steps stay open.
+- **Insert:** three buttons (Word, PowerPoint, Excel) instead of a menu.
+- **Ladder change not in the preview:** Export re-read the ladder fields, Preview/Copy/Save
+  figure did not. Now a change of ladder, sizes, masses or marker lanes re-calibrates at once
+  (once calibrated), and the figure functions re-calibrate before drawing.
+- **Size labels for selected bands** (figure): stored as annotations `{"kind": "bandsize",
+  "lane", "y"}` (in the session); the size is read from the current calibration when drawing,
+  so a new ladder relabels them; three significant digits plus unit, right of the lane, never
+  thinned. **Remove** clears them.
+- **Lane graph out:** *Copy graph* and Word / PowerPoint / Excel in the graph's bar; the lanes
+  selected in the picture are stacked (one panel each, 200 dpi, white), else the shown lane.
+  Logged as `insert_lane_graph`.
+- **Clipboard:** the full suite showed copies that silently did not arrive (1 in ~7 runs): on
+  Windows another program can hold the clipboard open for a moment and Qt then drops the image.
+  Copies are now checked and retried (up to 8 × 0.1 s); if the clipboard stays busy the status
+  line says so, and Insert still works (it reads the saved file, not the clipboard).
+- **Undo** (button and Ctrl+Z): a snapshot of lanes, bands, settings and figure annotations
+  after each finished action (one per action, identical states skipped, 50 steps); undo
+  restores it, re-syncs the controls and re-quantifies. Opening or turning a picture starts a
+  new history.
+- **Tested:** GUI tests press the real buttons for each (ladder change without re-quantifying,
+  band size labels incl. session and SVG, graph copy of 1 and 3 lanes and insert, undo of a
+  band deletion, a moved lane (Ctrl+Z) and a ladder change, reversed view, badges); core tests
+  for the volume cache (ladder change: no refit; band or background change: refit) and the
+  label text.
+
 ### 0.5.2.dev2 – 2026-12-01 – branch `develop`: a calmer panel with folding steps
 User request: the left side looked overloaded; build the redesign, but keep the lane graph
 (chromatogram style) and give it axis labels; lanes and bands must stay editable in Easy mode.

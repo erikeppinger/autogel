@@ -99,7 +99,8 @@ def _style(a: dict, item: dict) -> dict:
 def clean_annotations(items) -> list[dict]:
     """Validated figure items (image coordinates):
     {"kind": "text", "x", "y", "text", "angle"}; {"kind": "lane", "lane", "x", "y", "angle"[, "hidden"]}
-    (a lane name placed by the user); {"kind": "arrow", "x0", "y0", "x1", "y1"} (head at x1/y1).
+    (a lane name placed by the user); {"kind": "arrow", "x0", "y0", "x1", "y1"} (head at x1/y1);
+    {"kind": "bandsize", "lane", "y"} (the size of the band at y, from the current calibration).
     Labels may carry "size" (factor), "color" (#RRGGBB) and "bold"; arrows "color".
     Anything else is dropped."""
     out = []
@@ -115,6 +116,10 @@ def clean_annotations(items) -> list[dict]:
                     item["hidden"] = True
                 if item["lane"] >= 0:
                     out.append(_style(a, item))
+            elif a.get("kind") == "bandsize":
+                item = {"kind": "bandsize", "lane": int(a["lane"]), "y": round(float(a["y"]), 1)}
+                if item["lane"] >= 0 and item not in out:
+                    out.append(item)
             elif a.get("kind") == "arrow":
                 c = [round(float(a[k]), 1) for k in ("x0", "y0", "x1", "y1")]
                 if abs(c[2] - c[0]) + abs(c[3] - c[1]) >= 2:
@@ -127,6 +132,14 @@ def clean_annotations(items) -> list[dict]:
 
 
 # ------------------------------------------------------------------ data model
+# settings that do not change band volumes (ladder, sizes, comparison): changing them must not
+# redo the slow peak fits (GelAnalysis._volumes_info)
+_NOT_FOR_VOLUMES = {"marker_preset", "marker_sizes", "marker_masses", "marker_unit", "marker_lanes",
+                    "size_min", "size_max", "marker_load", "marker_ref_load", "sample_loads_ul",
+                    "mass_model", "group_tol", "norm_method", "lc_size", "lc_tol", "reference_lane",
+                    "rna_integrity", "checker_filter"}
+
+
 @dataclass
 class Params:
     invert: bool | None = None          # None = auto (bright bands on dark = False)
@@ -1135,9 +1148,10 @@ class GelAnalysis:
         if items == self.annotations:
             return
         self.annotations = items
-        n = {k: sum(a["kind"] == k for a in items) for k in ("text", "arrow", "lane")}
+        n = {k: sum(a["kind"] == k for a in items) for k in ("text", "arrow", "lane", "bandsize")}
         self._log("set_annotations", {"annotations": items, "reason": reason},
-                  f"{n['text']} text(s), {n['arrow']} arrow(s), {n['lane']} lane name(s) placed by hand")
+                  f"{n['text']} text(s), {n['arrow']} arrow(s), {n['lane']} lane name(s) placed by hand"
+                  + (f", {n['bandsize']} band size label(s)" if n["bandsize"] else ""))
 
     def set_lane_names(self, names: list[str]):
         for l, n in zip(self.lanes, names):
@@ -1723,7 +1737,19 @@ class GelAnalysis:
         return self._volumes_info()[0]
 
     def _volumes_info(self) -> tuple[list[float], list[bool]]:
-        """Background-corrected volume per band, and whether it came from peak fitting."""
+        """Background-corrected volume per band, and whether it came from peak fitting.
+        Remembered until the bands, lanes, picture or settings change: quantify and the band
+        checker both need it, and the peak fits are the slow part."""
+        settings = {k: v for k, v in vars(self.params).items() if k not in _NOT_FOR_VOLUMES}
+        key = (id(self.data), repr(self.bands), repr(self.lanes), repr(settings))
+        cached = getattr(self, "_vol_cache", None)
+        if cached is not None and cached[0] == key:
+            return list(cached[1]), list(cached[2])
+        vols, fitted = self._volumes_compute()
+        self._vol_cache = (key, list(vols), list(fitted))
+        return vols, fitted
+
+    def _volumes_compute(self) -> tuple[list[float], list[bool]]:
         vols, fitted = [], []
         for b in self.bands:
             pr = self.lane_profile(b.lane)
@@ -1769,11 +1795,23 @@ class GelAnalysis:
         if len(yy) < 3 * n + 2 or cc.sum() <= 0:
             return None
 
+        yv = np.asarray(yy, float)[:, None]
+
+        def parts(p):
+            a, mu, sg = (np.asarray(p, float).reshape(n, 3).T[i] for i in range(3))
+            z = (yv - mu) / sg
+            return a, sg, z, np.exp(-0.5 * z * z)
+
         def model(y, *p):
-            out = np.zeros_like(y, dtype=float)
-            for j in range(n):
-                a, mu, sg = p[3 * j: 3 * j + 3]
-                out += a * np.exp(-0.5 * ((y - mu) / sg) ** 2)
+            a, _sg, _z, g = parts(p)
+            return g @ a
+
+        def jac(y, *p):          # exact slopes: much faster than estimating them numerically
+            a, sg, z, g = parts(p)
+            out = np.empty((len(yv), 3 * n))
+            out[:, 0::3] = g
+            out[:, 1::3] = a * g * z / sg
+            out[:, 2::3] = a * g * z * z / sg
             return out
         p0, lo, hi = [], [], []
         for b in bands:
@@ -1784,7 +1822,7 @@ class GelAnalysis:
             hi += [a0 * 3 + 1e-9, b.y + 3, max(2.0, (y1 - y0) / 2)]
         try:
             with np.errstate(all="ignore"):
-                p, _ = curve_fit(model, yy, cc, p0=p0, bounds=(lo, hi), maxfev=4000)
+                p, _ = curve_fit(model, yy, cc, p0=p0, bounds=(lo, hi), jac=jac, maxfev=300)
         except (RuntimeError, ValueError):
             return None
         res = cc - model(yy, *p)

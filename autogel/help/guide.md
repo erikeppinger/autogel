@@ -12,9 +12,13 @@ You go through the panel on the right from top to bottom:
 5. **Results** – save the table and the picture
 6. **Figure** – a clean picture for your lab book or a talk, with names, texts and arrows
 
-Each step opens when it is next. A finished step folds away and shows a ✓ and a short summary
-(for example *10 lanes*); click its title to open it again. The blue button in each step is
-the main action.
+Each step opens when it is next. A finished step shows a green ✓ and a short summary (for
+example *10 lanes*); the step that is next has a blue number. Click a step's title to fold it
+away or open it again. The blue button in each step is the main action.
+
+**Undo:** **↶ Undo** at the top (or Ctrl+Z, ⌘Z on a Mac) takes back the last change to lanes,
+bands, the ladder or the figure labels, up to 50 steps. Opening or turning a picture starts
+afresh.
 
 You can correct anything autogel did, directly in the picture. Nothing is changed in your
 original file.
@@ -53,6 +57,10 @@ The better the picture, the better the numbers.
 - **If it is the wrong way round**, use **Rotate 90°**, **Flip ↔** or **Flip ↕**.
 - Dark bands on a light background (for example Coomassie-stained gels) are recognised
   automatically.
+- **Show reversed** swaps dark and light on the screen only – handy if you are used to dark
+  bands on a light gel. The analysis does not change, and autogel remembers your choice.
+  (Don't use *dark bands (Coomassie)* in Expert mode for this: that changes the analysis, and
+  on a gel with bright bands it makes the wells look like bands.)
 
 Several pictures of the same gel or membrane (for example the marker under white light and the
 bands in the dark) can be combined with **Add image…**.
@@ -95,6 +103,9 @@ lanes. A band's box height is the part that is measured.
 **The lane graph** at the bottom shows the brightness along the lane (summed across its width)
 against the position down the gel; each peak is a band. Hover over a peak to see which band it
 is. Use the arrow keys or the mouse wheel over the graph to go from lane to lane.
+**Copy graph** puts it on the clipboard; **Word**, **PowerPoint** and **Excel** beside it put
+it straight into the open file. Select several lanes in the picture (Shift+click) to get their
+graphs one below the other.
 
 # Step 4: Marker (ladder)
 
@@ -105,7 +116,9 @@ lists the amount per band, roughly how much is in each band.
   lane with the ladders autogel knows and proposes the best matches.
 - Enter the **marker lane(s)**, for example `1` or `1, 12`. With a ladder at both sides, sizes
   in the middle are more accurate.
-- Click **Calibrate & quantify**.
+- Click **Calibrate & quantify**. If you change the ladder, the sizes or the marker lanes
+  afterwards, autogel calibrates again by itself: the picture, the table and the figure all
+  show the new sizes.
 - autogel matches the ladder bands with the sizes, even if a band is missing or an extra spot
   was detected. It tells you what it assumed – check that the sizes look right.
 - For protein ladders, choose the entry for your gel type (for example *Bis-Tris MOPS*): the
@@ -156,6 +169,10 @@ Turn the analysed gel into a clean picture for your lab book, a talk or a paper.
 - Choose what to show: lane names, ladder sizes, band boxes, **dark bands on white** (as in
   most publications), **only the lanes** (leaves out the tray around the gel), the text size
   of the whole figure and the font.
+- **Band sizes:** select bands in the picture (step 3: **Move / resize**, then click a band;
+  Shift+click for several) and click **Size labels for selected bands**. Their sizes appear
+  beside them in the figure and follow the ladder if you change it. **Remove** takes them all
+  off again.
 - **Preview** shows the figure exactly as it will be saved, with every angle.
 - **Save figure…** saves a picture (.png, full resolution) and a second file (.svg) in which
   every name, size, text and arrow can still be changed. In PowerPoint: *Insert ▸ Pictures*,
@@ -163,7 +180,7 @@ Turn the analysed gel into a clean picture for your lab book, a talk or a paper.
 
 - **Copy figure** puts the figure on the clipboard: paste it with Ctrl+V (⌘V on a Mac) into
   Word, PowerPoint, Excel, OneNote or your electronic lab notebook.
-- **Insert into ▾** puts it straight into the open file: Word at the cursor, PowerPoint on a
+- **Insert into Word, PowerPoint or Excel** (one button each) puts it straight into the open file: Word at the cursor, PowerPoint on a
   new slide after the current one, Excel at the selected cell. If that does not work (the
   program is not open, or your computer does not allow it), the figure is still on the
   clipboard, so you can paste it yourself.

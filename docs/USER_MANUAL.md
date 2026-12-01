@@ -122,9 +122,14 @@ autogel gui                     # or: autogel gui path\to\gel.tif
 
 The **autogel** panel on the right guides you from top to bottom. Each step is a section that
 folds: the next step opens after each main action (blue button) and finished steps fold away,
-showing a ✓ and a one-line summary (*10 lanes, gel area marked*, *38 bands, 3 to check*,
-*NEB 1 kb Plus, lane(s) 1, 10*). Click a step's title to open or close it. A restored session
-opens at its first unfinished step.
+showing a green ✓ and a one-line summary (*10 lanes, gel area marked*, *38 bands, 3 to check*,
+*NEB 1 kb Plus, lane(s) 1, 10*); the next step has a blue number. Finished steps stay open
+until you click their title. A restored session opens at its first unfinished step.
+
+**Undo** (↶ Undo next to Log, or Ctrl+Z / ⌘Z when no text field has the focus): back to the state
+before the last action - lanes, bands, all settings incl. the ladder, and the figure labels;
+up to 50 steps, then the table and sizes are recomputed. Opening or turning a picture starts a
+new history (turning re-opens the picture without lanes).
 
 **Help inside the app:** **Help ▾** next to Easy/Expert opens
 - **Quick tour** – a short walk through the panel; each step frames the part it explains
@@ -164,6 +169,10 @@ back to the default at the next start. (As a plugin inside napari, napari manage
 - If the orientation is wrong, use **Rotate 90°**, **Flip ↔** or **Flip ↕** (both modes), or the
   **dark bands** checkbox and the **skew °** box (Expert). Each correction is logged, and saved
   sessions keep it.
+- **Show reversed (dark ↔ light)** (both modes, remembered): reverses the gel's colours on screen
+  only (napari colormap *gray_r*). *Dark bands* instead inverts the analysis: on a gel with
+  bright bands (EtBr, SYBR) it turns glowing wells dark, the wells are then missed and bands
+  are found inside them.
 - When the lane direction is a close call, an orange warning says *Lane direction uncertain*.
   Check that the lanes run top to bottom; click **Rotate 90°** if not.
 - Saturated pixels are shown in orange-red in the colour-blind-safe palette (red in the classic one).
@@ -306,6 +315,9 @@ back to the default at the next start. (As a plugin inside napari, napari manage
   - **Change lane:** use the ◀ / ▶ buttons, the *lane* box, the **mouse wheel** over the plot,
     or the **arrow keys** after clicking into the plot.
   - **Hover over a peak** to outline that band and its lane in the image (pink).
+  - **Copy graph** (clipboard) and **Word / PowerPoint / Excel** (into the open file, as for the
+    figure): the lanes selected in the lanes layer, one panel each, or else the lane shown;
+    PNG, 200 dpi, white background.
   - Selecting a lane or band in the image switches the plot to that lane.
 - The plot shows (x axis: position down the gel in pixels from the top; y axis: brightness
   summed across the lane):
@@ -357,6 +369,8 @@ back to the default at the next start. (As a plugin inside napari, napari manage
    - Sample bands outside it are marked `size_in_range = False` and listed as a warning.
    - The gel-type ranges are common guidelines. Adjust them to your buffer and run conditions.
 5. Click **Calibrate & quantify**.
+   Changing the ladder, the sizes, the masses or the marker lanes after the first calibration
+   calibrates again at once, so the picture, table and figure never show an old ladder.
 6. autogel pairs the marker bands with the ladder sizes even when they don't match one to one:
    - extra bands (dust, the wells, the dye front) are ignored
    - missing sizes (a band too faint, run off, or swallowed by a bright neighbour) are skipped
@@ -540,8 +554,12 @@ Section **6  Figure for the lab book** turns the analysed gel into a presentable
   Inkscape and Illustrator; in PowerPoint insert it as a picture and choose *Convert to Shape* to
   edit the items. The SVG names the font with Arial/Helvetica as fallbacks; sizes, colours and
   bold are attributes of each text.
+- **Size labels for selected bands**: the bands selected in the bands layer get their size
+  beside them (right of the lane, three significant digits and the unit). Stored in the session;
+  the size is read from the current calibration when the figure is drawn, so a new ladder
+  relabels them. **Remove** clears them; the SVG has them as editable text.
 - **Copy figure** puts the rendered figure (as saved) on the clipboard for Ctrl+V / ⌘V anywhere.
-- **Insert into ▾ Word / PowerPoint / Excel** puts it into the open file: Word at the cursor (scaled
+- **Insert into: Word / PowerPoint / Excel** (one button each) puts it into the open file: Word at the cursor (scaled
   to the page width), PowerPoint on a new blank slide after the current one (centred, fitted),
   Excel at the selected cell (at most about 17 cm wide). On Windows through Office's automation
   interface (package `pywin32`, installed with the GUI); on macOS the figure is pasted by the app

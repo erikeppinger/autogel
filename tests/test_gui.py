@@ -34,6 +34,7 @@ def ui(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTOGEL_HOME", str(tmp_path / "home"))
     from qtpy.QtCore import QSettings
     QSettings("autogel", "autogel").setValue("mode", "easy")
+    QSettings("autogel", "autogel").setValue("view_reversed", "0")
     msgs = []
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, lambda *a, _n=name, **k: msgs.append((_n, a[2] if len(a) > 2 else "")))
@@ -53,6 +54,17 @@ def ui(tmp_path, monkeypatch):
     pump(0.2)
     v.close()
     pump(0.2)
+
+
+def clip_image(timeout=2.0):
+    """The clipboard's image; Windows shares the clipboard with other programs, so wait for it."""
+    from qtpy.QtWidgets import QApplication
+    end = time.time() + timeout
+    img = QApplication.clipboard().image()
+    while img.isNull() and time.time() < end:
+        pump(0.1)
+        img = QApplication.clipboard().image()
+    return img
 
 
 def open_all(w):
@@ -95,19 +107,19 @@ def test_steps_fold_advance_and_summarise(ui):
     w, v, msgs, _ = ui
     sec = w.steps
     assert list(sec) == ["image", "lanes", "bands", "marker", "compare", "display", "results", "figure"]
-    assert sec["image"].done and sec["lanes"].expanded and not sec["image"].expanded
-    assert sec["lanes"].current and "gel.tif" in sec["image"].header.text()
+    assert sec["image"].done and sec["lanes"].expanded
+    assert sec["lanes"].current and "gel.tif" in sec["image"].text()
     assert not w.sp_lanes.isVisibleTo(w) or sec["lanes"].expanded
-    sec["image"].header.click()                                    # the user can unfold any step
-    assert sec["image"].expanded and w.grp_image.isVisibleTo(w)
+    sec["image"].header.click()                                    # the user folds and unfolds steps
+    assert not sec["image"].expanded and not w.grp_image.isVisibleTo(w)
     sec["image"].header.click()
-    assert not w.grp_image.isVisibleTo(w)
+    assert sec["image"].expanded and w.grp_image.isVisibleTo(w)
     w.sp_lanes.setValue(10)
     w.detect_lanes()
-    assert sec["lanes"].done and sec["bands"].expanded and not sec["lanes"].expanded
-    assert "10 lanes" in sec["lanes"].header.text() and sec["bands"].current
+    assert sec["lanes"].done and sec["bands"].expanded and sec["lanes"].expanded   # not folded by itself
+    assert "10 lanes" in sec["lanes"].text() and sec["bands"].current
     w.detect_bands()
-    assert sec["bands"].done and sec["marker"].expanded and "bands" in sec["bands"].header.text()
+    assert sec["bands"].done and sec["marker"].expanded and "bands" in sec["bands"].text()
     w.ed_marker_lanes.setText("1, 10")
     w.cb_preset.setCurrentText("custom")
     w.ed_sizes.setText(", ".join(map(str, SIZES)))
@@ -488,7 +500,7 @@ def test_export_and_session_buttons(ui, monkeypatch):
     # a restored session opens at its first unfinished step
     cur = [k for k, sec in w.steps.items() if sec.current]
     assert w.steps["bands"].done and len(cur) == 1 and w.steps[cur[0]].expanded
-    assert not w.steps["image"].expanded and not w.steps["results"].done
+    assert not w.steps["results"].done
 
 
 def test_size_range_control(ui):
@@ -739,7 +751,7 @@ def test_copy_and_insert_figure(ui, monkeypatch):
     from autogel import office
     QApplication.clipboard().clear()
     w.btn_fig_copy.click()
-    img = QApplication.clipboard().image()
+    img = clip_image()
     assert not img.isNull() and img.width() > 200
     assert "Figure copied" in w.lbl_status.text()
     seen = []
@@ -749,20 +761,23 @@ def test_copy_and_insert_figure(ui, monkeypatch):
         return f"Figure inserted into Test.{app}"
     monkeypatch.setattr(office, "insert", fake_insert)
     QApplication.clipboard().clear()
-    actions = {a.text(): a for a in w.btn_fig_insert.menu().actions()}
-    assert set(actions) == {"Word", "PowerPoint", "Excel"}
-    actions["PowerPoint"].trigger()
+    # three separate buttons, no menu
+    names = [w.btn_fig_word.text(), w.btn_fig_powerpoint.text(), w.btn_fig_excel.text()]
+    assert names == ["Word", "PowerPoint", "Excel"]
+    w.open_step("figure")
+    assert all(b.isVisibleTo(w) for b in (w.btn_fig_word, w.btn_fig_powerpoint, w.btn_fig_excel))
+    w.btn_fig_powerpoint.click()
     assert seen and seen[0][0] == "powerpoint" and os.path.exists(seen[0][1])
-    assert not QApplication.clipboard().image().isNull()     # copied first, in any case
+    assert not clip_image().isNull()     # copied first, in any case
     assert "Figure inserted into Test.powerpoint" in w.lbl_status.text()
     assert w.ga.log[-1]["step"] == "insert_figure"
 
     def not_open(app, png):
         raise office.OfficeError("Word is not open. Open the document you want the figure in, then try again.")
     monkeypatch.setattr(office, "insert", not_open)
-    actions["Word"].trigger()
+    w.btn_fig_word.click()
     assert "Word is not open" in msgs[-1][1]
-    assert not QApplication.clipboard().image().isNull()
+    assert not clip_image().isNull()
 
 
 def test_figure_label_style_controls(ui):
@@ -1148,3 +1163,151 @@ def test_guide_is_plain_language():
                  "signal/noise", "snr", "threshold", "parameter", "onnx", "pixel", "calibration curve",
                  "dynamic programming", "csv", "json"):
         assert word not in text, word
+
+
+# ----------------------------------------------------------------- 2026-12-02 user requests
+def test_ladder_change_updates_without_requantifying(ui):
+    # user report: a new ladder showed in the export but not in the preview
+    w, v, msgs, _ = ui
+    ready(w)
+    from autogel import figure
+    from autogel.markers import PRESETS
+    name = "NEB 1 kb (N3232)"
+    w.cb_preset.setCurrentText(name)                     # no Calibrate & quantify pressed
+    assert w.ga.params.marker_preset == name and w.ga.params.marker_sizes == PRESETS[name]["sizes"]
+    assert w.ga.calibrations and w.ga.calibrations[0].sizes == PRESETS[name]["sizes"][:len(w.ga.calibrations[0].sizes)]
+    ticks = {t[2] for t in figure.figure_items(w.ga, w.df, w._fig_options())["ticks"]}
+    assert ticks & {f"{s:g}" for s in PRESETS[name]["sizes"]}
+    # typed sizes are picked up when the field is left, as before only by Export
+    w.cb_preset.setCurrentText("custom")
+    w.ed_sizes.setText(", ".join(map(str, SIZES)))
+    w.ed_sizes.editingFinished.emit()
+    assert w.ga.params.marker_sizes == [float(s) for s in SIZES]
+
+
+def test_size_labels_for_selected_bands(ui, tmp_path, monkeypatch):
+    w, v, msgs, _ = ui
+    ready(w)
+    from autogel import figure
+    bl = v.layers["bands"]
+    bl.selected_data = set()
+    w.btn_fig_bandsizes.click()
+    assert "Select bands first" in w.lbl_status.text() and not figure._band_size_ticks(w.ga)
+    k = next(i for i, b in enumerate(w.ga.bands) if b.lane == 4)       # a sample band
+    bl.selected_data = {k}
+    w.btn_fig_bandsizes.click()
+    ticks = figure._band_size_ticks(w.ga)
+    assert len(ticks) == 1 and ticks[0][2].endswith(" bp") and ticks[0][3] == "right"
+    size = float(w.df.iloc[k][f"size_{w.ga.params.marker_unit}"])
+    assert abs(float(ticks[0][2].split()[0]) - size) / size < 0.01          # 3 significant digits
+    # in the figure, kept when the figure layers are read back, and in the saved session
+    assert ticks[0] in figure.figure_items(w.ga, w.df, w._fig_options())["ticks"]
+    w._fig_layers(show=True)
+    w._sync_figure()
+    assert any(a["kind"] == "bandsize" for a in w.ga.annotations)
+    png, svg = w.save_figure(str(tmp_path / "fig.png")) or (None, None)
+    assert ticks[0][2] in Path(svg).read_text(encoding="utf-8")
+    sess = str(tmp_path / "s.json")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (sess, ""))
+    w.save_session()
+    from autogel.analysis import GelAnalysis
+    assert any(a["kind"] == "bandsize" for a in GelAnalysis.load_session(sess).annotations)
+    w.btn_fig_bandsizes_clear.click()
+    assert not any(a["kind"] == "bandsize" for a in w.ga.annotations)
+
+
+def test_copy_and_insert_lane_graph(ui, monkeypatch):
+    w, v, msgs, _ = ui
+    ready(w)
+    from qtpy.QtWidgets import QApplication
+
+    from autogel import office
+    QApplication.clipboard().clear()
+    w.btn_graph_copy.click()
+    one = clip_image()
+    assert not one.isNull() and "lane(s) 1 copied" in w.lbl_status.text()
+    v.layers["lanes"].selected_data = {1, 3, 4}                 # several lanes: stacked graphs
+    w.btn_graph_copy.click()
+    three = clip_image()
+    assert three.height() > 2.5 * one.height() and "lane(s) 2, 4, 5" in w.lbl_status.text()
+    seen = []
+    monkeypatch.setattr(office, "insert", lambda app, png: seen.append((app, png)) or f"Figure inserted into T.{app}")
+    w.btn_graph_excel.click()
+    assert seen[0][0] == "excel" and seen[0][1].endswith("autogel_lane_graph.png")
+    assert "Lane graph inserted into T.excel" in w.lbl_status.text()
+    assert w.ga.log[-1]["step"] == "insert_lane_graph" and w.ga.log[-1]["params"]["lanes"] == [2, 4, 5]
+    # clipboard held by another program: said plainly; inserting still works (it uses the file)
+    monkeypatch.setattr(w, "_to_clipboard", lambda img: False)
+    w.btn_graph_copy.click()
+    assert "Could not copy" in w.lbl_status.text()
+    w.btn_fig_copy.click()
+    assert "Could not copy" in w.lbl_status.text()
+    w.btn_graph_word.click()
+    w.btn_fig_powerpoint.click()
+    assert [a for a, _ in seen] == ["excel", "word", "powerpoint"]
+
+
+def test_undo(ui):
+    w, v, msgs, _ = ui
+    ready(w)
+    pump(0.3)
+    assert w.btn_undo.isEnabled()
+    n = len(w.ga.bands)
+    w.open_step("bands")
+    w.btn_bands_select.click()
+    v.layers["bands"].selected_data = {0, 1}
+    w.btn_bands_delete.click()
+    pump()
+    assert len(w.ga.bands) == n - 2
+    w.btn_undo.click()
+    assert len(w.ga.bands) == n and len(v.layers["bands"].data) == n
+    assert len(w.df) == n and "Undone" in w.lbl_status.text()
+    # a lane moved by hand, then Ctrl+Z
+    ll = v.layers["lanes"]
+    x0 = w.ga.lanes[3].x0
+    d = list(ll.data)
+    d[3] = d[3] + np.array([0, 15])
+    ll.data = d
+    pump()
+    assert w.ga.lanes[3].x0 != x0
+    w._undo_key.activated.emit()
+    assert w.ga.lanes[3].x0 == x0
+    # the ladder setting comes back too
+    w.cb_preset.setCurrentText("NEB 1 kb (N3232)")
+    pump(0.3)
+    w.btn_undo.click()
+    assert w.ga.params.marker_sizes == [float(s) for s in SIZES] and w.cb_preset.currentText() == "custom"
+    # turning the picture starts a new history (it opens the picture again, without lanes)
+    w._rot90()
+    pump(0.3)
+    assert not w.btn_undo.isEnabled()
+    w._undo_key.activated.emit()
+    assert "Nothing to undo" in w.lbl_status.text()
+
+
+def test_view_reversed_changes_only_the_display(ui):
+    # user request: reverse the colours on screen for any gel, not only with the Coomassie setting
+    w, v, msgs, _ = ui
+    from qtpy.QtCore import QSettings
+    inv = w.ga.params.invert
+    assert w.chk_view_reversed.isVisibleTo(w)                         # Easy mode, step 1
+    w.chk_view_reversed.setChecked(True)
+    assert v.layers["gel"].colormap.name == "gray_r" and w.ga.params.invert == inv
+    assert QSettings("autogel", "autogel").value("view_reversed") == "1"
+    w.sp_lanes.setValue(10)
+    w.detect_lanes()
+    assert v.layers["gel"].colormap.name == "gray_r"
+    w.chk_view_reversed.setChecked(False)
+    assert v.layers["gel"].colormap.name == "gray"
+    assert QSettings("autogel", "autogel").value("view_reversed") == "0"
+
+
+def test_step_badges_and_no_automatic_folding(ui):
+    w, v, msgs, _ = ui
+    sec = w.steps
+    assert sec["image"].badge.property("state") == "done"
+    assert sec["lanes"].badge.property("state") == "current" and sec["bands"].badge.property("state") == "todo"
+    assert not sec["compare"].badge.isVisibleTo(w)                    # no number: no badge
+    ready(w)
+    assert sec["lanes"].badge.text() == "✓" and sec["lanes"].lbl_summary.text().startswith("10 lanes")
+    assert sec["lanes"].expanded and sec["bands"].expanded          # finished steps stay open

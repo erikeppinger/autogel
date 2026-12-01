@@ -143,6 +143,7 @@ class ProfileWidget(QWidget):
         bar.addWidget(self.lbl)
         bar.addStretch()
         bar.addWidget(hint)
+        self.bar = bar               # the panel adds Copy / Insert buttons here
 
         self.fig = Figure(figsize=(6, 2.6), layout="constrained")  # no warnings when the dock is small
         self.canvas = FigureCanvasQTAgg(self.fig)
@@ -242,7 +243,14 @@ class AutogelWidget(QWidget):
         self.profile = ProfileWidget()
         self.profile.on_lane = self._profile_lane_changed
         self.profile.on_hover = self._profile_hover
+        self._add_graph_buttons()
         self.viewer.window.add_dock_widget(self.profile, name="lane profile", area="bottom")
+        self._undo: list[dict] = []
+        self._undo_pending = self._restoring = False
+        from qtpy.QtGui import QKeySequence, QShortcut
+        # window-wide; a text field with the focus keeps Ctrl+Z for its own text
+        self._undo_key = QShortcut(QKeySequence(QKeySequence.StandardKey.Undo), self.viewer.window._qt_window)
+        self._undo_key.activated.connect(lambda: self.undo())
         # pictures opened with napari's own File > Open or dropped onto the window
         self.viewer.layers.events.inserted.connect(self._layer_inserted)
         self._apply_mode()
@@ -286,6 +294,12 @@ class AutogelWidget(QWidget):
         self.lbl_status.setWordWrap(True)
         self.lbl_status.setObjectName("statusStrip")
         row.addWidget(self.lbl_status, 1)
+        self.btn_undo = QPushButton("↶ Undo")
+        self.btn_undo.setToolTip("Takes back the last change to lanes, bands, ladder or figure labels "
+                                 "(Ctrl+Z, ⌘Z on a Mac; up to 50 steps).")
+        self.btn_undo.clicked.connect(lambda: self.undo())
+        self.btn_undo.setEnabled(False)
+        row.addWidget(self.btn_undo)
         self.btn_log = QPushButton("Log ▸")
         self.btn_log.setCheckable(True)
         self.btn_log.setFixedWidth(64)
@@ -344,11 +358,22 @@ class AutogelWidget(QWidget):
             b.clicked.connect(fn)
             row.addWidget(b)
         f.addLayout(row)
+        self.chk_view_reversed = QCheckBox("show reversed (dark ↔ light)")
+        self.chk_view_reversed.setToolTip(
+            "Only changes how the picture looks on screen; the analysis stays the same. Your "
+            "choice is remembered. (For gels with dark bands on a light background, such as "
+            "Coomassie or silver, use 'dark bands' in Expert mode: that changes the analysis.)")
+        self.chk_view_reversed.setChecked(QSettings("autogel", "autogel").value("view_reversed", "0") == "1")
+        self.chk_view_reversed.toggled.connect(self._view_reversed_toggled)
+        f.addWidget(self.chk_view_reversed)
         orient = QWidget()
         ol = QVBoxLayout(orient)
         ol.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
         self.chk_invert = QCheckBox("dark bands (Coomassie)")
+        self.chk_invert.setToolTip("The bands are darker than the gel (Coomassie, silver, blots on film). "
+                                   "This changes the analysis; set automatically when you open a picture. "
+                                   "To only see the picture reversed, use 'show reversed'.")
         self.chk_invert.toggled.connect(self._invert_toggled)
         row.addWidget(self.chk_invert)
         row.addWidget(QLabel("skew °"))
@@ -514,8 +539,10 @@ class AutogelWidget(QWidget):
         self.lbl_ladder.setStyleSheet("color: gray")
         f.addRow(self.lbl_ladder)
         self.ed_sizes = QLineEdit()
+        self.ed_sizes.editingFinished.connect(self._ladder_edited)
         f.addRow("sizes (top→bottom)", self.ed_sizes)
         self.ed_masses = QLineEdit()
+        self.ed_masses.editingFinished.connect(self._ladder_edited)
         self.ed_masses.setPlaceholderText("optional: mass per band (datasheet)")
         f.addRow("masses", self.ed_masses)
         for w in (self.ed_sizes, self.ed_masses):
@@ -557,6 +584,7 @@ class AutogelWidget(QWidget):
         self.sp_rmin.valueChanged.connect(self._range_values_changed)
         self.sp_rmax.valueChanged.connect(self._range_values_changed)
         self.ed_marker_lanes = QLineEdit()
+        self.ed_marker_lanes.editingFinished.connect(self._ladder_edited)
         self.ed_marker_lanes.setPlaceholderText("e.g. 1, 20")
         f.addRow("marker lane(s)", self.ed_marker_lanes)
         self.cb_marker_ch = QComboBox()
@@ -793,22 +821,39 @@ class AutogelWidget(QWidget):
         row.addWidget(b)
         f.addRow(row)
         row = QHBoxLayout()
+        b = QPushButton("Size labels for selected bands")
+        b.setToolTip("Select bands in the picture (Bands step: Move / resize, then click them; Shift+click "
+                     "for several), then click here: their sizes appear beside them in the figure.")
+        b.clicked.connect(lambda: self.label_selected_bands())
+        self.btn_fig_bandsizes = b
+        row.addWidget(b)
+        b = QPushButton("Remove")
+        b.setToolTip("Removes all band size labels from the figure (the ladder sizes stay).")
+        b.clicked.connect(lambda: self.label_selected_bands(clear=True))
+        self.btn_fig_bandsizes_clear = b
+        row.addWidget(b)
+        f.addRow(row)
+        row = QHBoxLayout()
         b = QPushButton("Copy figure")
         b.setToolTip("Puts the figure on the clipboard: paste it with Ctrl+V (⌘V on a Mac) into Word, "
                      "PowerPoint, Excel, OneNote or your electronic lab notebook.")
         b.clicked.connect(lambda: self.copy_figure())
         self.btn_fig_copy = b
         row.addWidget(b)
-        b = QPushButton("Insert into ▾")
-        b.setToolTip("Puts the figure straight into the open document: Word at the cursor, PowerPoint on "
-                     "a new slide, Excel at the selected cell.")
-        m = QMenu(b)
+        f.addRow(row)
+        # one button per program (user request: a menu was one click too many)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Insert into"))
         from .office import APPS
+        where = {"word": "at the cursor", "powerpoint": "on a new slide after the current one",
+                 "excel": "at the selected cell"}
         for key, name in APPS.items():
-            m.addAction(name, lambda k=key: self.insert_figure(k))
-        b.setMenu(m)
-        self.btn_fig_insert = b
-        row.addWidget(b)
+            b = QPushButton(name)
+            b.setToolTip(f"Puts the figure straight into the open {name} file, {where.get(key, '')}. "
+                         "It is also copied, so you can paste it yourself if that does not work.")
+            b.clicked.connect(lambda _=False, k=key: self.insert_figure(k))
+            setattr(self, f"btn_fig_{key}", b)
+            row.addWidget(b)
         f.addRow(row)
         lay.addWidget(g)
         lay.addStretch()
@@ -863,16 +908,12 @@ class AutogelWidget(QWidget):
         inner.setStyleSheet(PANEL_STYLE)
         self._update_steps()
 
-    def open_step(self, key: str, only: bool = False):
-        """Unfold a step (``only``: fold the finished numbered ones, as after a main action) and
-        scroll to it."""
+    def open_step(self, key: str):
+        """Unfold a step and scroll to it. Finished steps are not folded automatically: users
+        found it confusing when a step closed by itself - they fold them with a click."""
         sec = getattr(self, "steps", {}).get(key)
         if sec is None:
             return
-        if only:
-            for k, other in self.steps.items():
-                if k != key and other.number is not None and other.done:
-                    other.set_expanded(False)
         sec.set_expanded(True)
         self._update_steps()
         QTimer.singleShot(0, lambda: self._scroll.ensureWidgetVisible(sec.header, 0, 40))
@@ -990,6 +1031,11 @@ class AutogelWidget(QWidget):
     def _on_log(self, e: dict):
         """Listener on GelAnalysis._log: every step appears in the status line and the log."""
         msg = describe(e)
+        # one undo step per user action: remember the state once the action has finished
+        busy = getattr(self, "_restoring", False) or getattr(self, "_undo_pending", False)
+        if not busy and e.get("step") != "undo":
+            self._undo_pending = True
+            QTimer.singleShot(0, self._push_undo)
         self.lbl_status.setText(f"✔ {msg}")
         self.txt_log.appendPlainText(f"{e['time'][11:]}  {msg}")
         self.viewer.status = msg
@@ -1078,7 +1124,7 @@ class AutogelWidget(QWidget):
         self._exported = False
         self._update_steps()
         steps = getattr(self, "steps", {})
-        self.open_step(next((k for k, s in steps.items() if s.current), "results"), only=True)
+        self.open_step(next((k for k, s in steps.items() if s.current), "results"))
 
     def open_image(self, path: str, orientation: dict | None = None):
         p = self._params() if self.ga else Params(invert=None)
@@ -1092,7 +1138,7 @@ class AutogelWidget(QWidget):
             ga = GelAnalysis(path, p, orientation=orientation)
             self._set_analysis(ga)
         self._exported = False
-        self.open_step("lanes", only=True)
+        self.open_step("lanes")
 
     def _ensure_layer(self, name: str):
         """The layer ``name``, created on first use with its event hooks. Only gels that need
@@ -1165,6 +1211,9 @@ class AutogelWidget(QWidget):
 
     def _set_analysis(self, ga: GelAnalysis):
         self.ga = ga
+        self._undo = [self._snapshot()]          # a new picture starts a new undo history
+        self._undo_pending = False
+        self.btn_undo.setEnabled(False)
         self.txt_log.clear()
         for e in ga.log:
             self.txt_log.appendPlainText(f"{e['time'][11:]}  {describe(e)}")
@@ -1187,7 +1236,7 @@ class AutogelWidget(QWidget):
             self._fill_channel_combos()
             a = ga.data
             lo, hi = np.percentile(a, [0.5, 99.7])
-            self.viewer.add_image(a, name="gel", colormap="gray", contrast_limits=(lo, hi))
+            self.viewer.add_image(a, name="gel", colormap=self._gel_colormap(), contrast_limits=(lo, hi))
             if ga.gel.raw_max.any():                  # only pictures with clipped pixels need it
                 self._ensure_layer("saturated")
             self.viewer.add_shapes(name="highlight", shape_type="rectangle", edge_color="#CC79A7",
@@ -1235,6 +1284,69 @@ class AutogelWidget(QWidget):
         self.lbl_warn.setText("\n".join("⚠ " + w for w in ga.gel.warnings))
         self._refresh_layers()
 
+    # ------------------------------------------------------------ undo
+    UNDO_STEPS = 50
+
+    def _snapshot(self) -> dict:
+        import copy
+        ga = self.ga
+        state = {"lanes": copy.deepcopy(ga.lanes), "bands": copy.deepcopy(ga.bands),
+                 "params": copy.deepcopy(ga.params), "annotations": copy.deepcopy(ga.annotations)}
+        state["key"] = repr((state["lanes"], state["bands"], state["params"], state["annotations"]))
+        state["picture"] = (repr(ga.gel.orientation), ga.params.channel)
+        return state
+
+    def _push_undo(self):
+        if not self._undo_pending or self.ga is None:
+            self._undo_pending = False
+            return
+        self._undo_pending = False
+        snap = self._snapshot()
+        if self._undo and self._undo[-1]["key"] == snap["key"]:
+            return                                   # logged, but nothing that undo restores changed
+        self._undo.append(snap)
+        del self._undo[:-self.UNDO_STEPS - 1]
+        self.btn_undo.setEnabled(len(self._undo) > 1)
+
+    def undo(self):
+        """Back to the state before the last action (lanes, bands, settings, figure labels)."""
+        if self.ga is None:
+            return
+        self._push_undo()                            # an action that just finished counts too
+        if len(self._undo) < 2:
+            self.lbl_status.setText("▸ Nothing to undo: the history starts when a picture is opened or turned.")
+            return
+        target = self._undo[-2]
+        if target["picture"] != self._snapshot()["picture"]:
+            msg = ("Undo cannot go back past turning, flipping or switching the picture's channel. "
+                   "Use the Rotate / Flip buttons to turn it back.")
+            self.lbl_status.setText("▸ " + msg)
+            self._info(msg)
+            return
+        import copy
+        ga = self.ga
+        self._restoring = True
+        try:
+            self._undo.pop()
+            ga.lanes = copy.deepcopy(target["lanes"])
+            ga.bands = copy.deepcopy(target["bands"])
+            ga.params = copy.deepcopy(target["params"])
+            ga.annotations = copy.deepcopy(target["annotations"])
+            ga._profiles = {}
+            ga.calibrations, ga.mass_fit = [], None
+            ga._log("undo", {}, "last change taken back")
+            self._updating = True
+            try:
+                self._sync_controls_from_params()
+            finally:
+                self._updating = False
+            self.quantify(silent=True)               # table, sizes and figure follow the old state
+            self._refresh_layers()
+        finally:
+            self._restoring = False
+        self.btn_undo.setEnabled(len(self._undo) > 1)
+        self.lbl_status.setText("✔ Undone: back to the state before the last change.")
+
     def _sync_controls_from_params(self):
         p = self.ga.params
         self.sp_lanes.setValue(p.n_lanes or 0)
@@ -1269,8 +1381,8 @@ class AutogelWidget(QWidget):
         self.chk_deconv.setChecked(p.deconvolve)
         self.chk_shoulder.setChecked(p.split_shoulders)
         self.sp_checker.setValue(p.checker_filter)
-        if p.marker_preset in PRESETS:
-            self.cb_preset.setCurrentText(p.marker_preset)
+        if p.marker_preset and self.cb_preset.findText(p.marker_preset) >= 0:
+            self.cb_preset.setCurrentText(p.marker_preset)        # incl. "custom" (e.g. after Undo)
         if p.marker_sizes:
             self.ed_sizes.setText(", ".join(f"{s:g}" for s in p.marker_sizes))
         self.ed_masses.setText(", ".join(f"{m:g}" for m in p.marker_masses) if p.marker_masses else "")
@@ -1337,7 +1449,7 @@ class AutogelWidget(QWidget):
                 self.ga._log("confirm_lanes", {"n_lanes": n}, "user confirmed automatic lane count")
                 self._refresh_layers()
                 self._names_changed()
-                self.open_step("bands", only=True)
+                self.open_step("bands")
                 return
         with self._busy(f"Detecting {p.n_lanes} lanes"):
             self.ga.detect_lanes()
@@ -1350,7 +1462,7 @@ class AutogelWidget(QWidget):
             self.ga._log("confirm_lanes", {"n_lanes": p.n_lanes}, "user corrected lane count")
         self._refresh_layers()
         self._names_changed()
-        self.open_step("bands", only=True)
+        self.open_step("bands")
 
     def _tiers_changed(self, n: int):
         if self.ga is None:
@@ -1391,7 +1503,7 @@ class AutogelWidget(QWidget):
             self.ga.detect_bands()
             self._refresh_layers()
             self.quantify(silent=True)
-        self.open_step("marker", only=True)
+        self.open_step("marker")
 
     def _selected_lane(self) -> int | None:
         if "lanes" in self.viewer.layers:
@@ -1511,6 +1623,7 @@ class AutogelWidget(QWidget):
             s_ = np.asarray(s_, float)
             items.append({"kind": "arrow", "x0": s_[0, 1], "y0": s_[0, 0], "x1": s_[-1, 1], "y1": s_[-1, 0],
                           "color": c if isinstance(c, str) else ""})
+        items += [a for a in self.ga.annotations if a["kind"] == "bandsize"]   # not in these layers
         self.ga.set_annotations(items, reason="edited in viewer")
         if arr.mode == "add_line" and len(arr.data):  # one arrow per click on "Add arrow"
             arr.mode = "select"
@@ -1615,6 +1728,49 @@ class AutogelWidget(QWidget):
         lab, _ = self._fig_layers()
         if lab is not None and lab.visible:
             self._read_figure_layers()
+        self._ladder_edited()          # the figure shows sizes from the ladder as it is now set
+
+    def _ladder_edited(self, *_):
+        """Ladder, sizes, masses or marker lanes changed: once the gel has been calibrated, do it
+        again at once, so the picture, the table and the figure all show the new sizes (before,
+        only Export picked the change up)."""
+        if self.ga is None or getattr(self, "_updating", False) or not self.ga.calibrations:
+            return
+        self.quantify(silent=True)
+
+    def label_selected_bands(self, clear: bool = False):
+        """Size labels on the figure for the bands selected in the picture (or remove them all)."""
+        if not self._need():
+            return
+        sel = set()                       # read first: re-calibrating redraws the layers
+        if "bands" in self.viewer.layers:
+            sel = {int(k) for k in self.viewer.layers["bands"].selected_data if 0 <= int(k) < len(self.ga.bands)}
+        picked = [(self.ga.bands[k].lane, float(self.ga.bands[k].y)) for k in sorted(sel)]
+        self._sync_figure()
+        keep = [a for a in self.ga.annotations if a["kind"] != "bandsize"]
+        if clear:
+            self.ga.set_annotations(keep, reason="band size labels removed")
+            msg = "Band size labels removed from the figure."
+        else:
+            if not picked:
+                msg = ("Select bands first: in the Bands step click Move / resize, then click the bands "
+                       "(Shift+click for several).")
+                self.lbl_status.setText("▸ " + msg)
+                self._info(msg)
+                return
+            if not self.ga.calibrations:
+                msg = "Calibrate with a ladder first (step 4): without it autogel does not know the sizes."
+                self.lbl_status.setText("▸ " + msg)
+                QMessageBox.information(self, "autogel", msg)
+                return
+            old = [a for a in self.ga.annotations if a["kind"] == "bandsize"]
+            new = [{"kind": "bandsize", "lane": lane, "y": y} for lane, y in picked]
+            self.ga.set_annotations(keep + old + new, reason="band size labels")
+            n = sum(a["kind"] == "bandsize" for a in self.ga.annotations)
+            msg = f"Size labels for {len(picked)} band(s) added; the figure now labels {n}."
+        self.lbl_status.setText("✔ " + msg)
+        self._info(msg)
+        self._update_steps()
 
     def preview_figure(self):
         if not self._need():
@@ -1643,19 +1799,43 @@ class AutogelWidget(QWidget):
         dlg.show()
         return dlg
 
+    def _to_clipboard(self, qimg) -> bool:
+        """Put an image on the clipboard and check it arrived. On Windows another program
+        (clipboard history, a video-call app) can hold the clipboard open for a moment; Qt then
+        drops the image without a word, so try a few times."""
+        import time
+
+        from qtpy.QtWidgets import QApplication
+        cb = QApplication.clipboard()
+        for _ in range(8):
+            cb.setImage(qimg)
+            QApplication.processEvents()
+            if not cb.image().isNull():
+                return True
+            time.sleep(0.1)
+        return False
+
+    def _clipboard_failed(self):
+        msg = ("Could not copy: another program is using the clipboard right now. "
+               "Try again in a moment.")
+        self.lbl_status.setText("▸ " + msg)
+        self._info(msg)
+
     def copy_figure(self, quiet: bool = False) -> bool:
         """The figure (exactly as saved) on the clipboard, for pasting anywhere."""
         if not self._need():
             return False
         from qtpy.QtGui import QImage
-        from qtpy.QtWidgets import QApplication
 
         from .figure import render_png
         self._sync_figure()
         im = render_png(self.ga, self.df, self._fig_options()).convert("RGB")
         data = im.tobytes("raw", "RGB")
         qimg = QImage(data, im.width, im.height, 3 * im.width, QImage.Format.Format_RGB888).copy()
-        QApplication.clipboard().setImage(qimg)
+        if not self._to_clipboard(qimg):
+            if not quiet:
+                self._clipboard_failed()
+            return False
         if not quiet:
             msg = ("Figure copied: paste it with Ctrl+V (⌘V on a Mac) in Word, PowerPoint, Excel or your "
                    "lab notebook.")
@@ -1666,31 +1846,100 @@ class AutogelWidget(QWidget):
     def insert_figure(self, app: str):
         """Into the open Word document / PowerPoint presentation / Excel sheet. The figure is copied
         to the clipboard first, so it can always be pasted by hand if Office does not cooperate."""
-        if not self.copy_figure(quiet=True):
-            return
+        if not self._need():
+            return None
+        self.copy_figure(quiet=True)        # also on the clipboard (if free), for pasting by hand
         import tempfile
 
         from .figure import render_png
-        from .office import APPS, OfficeError, insert
         png = os.path.join(tempfile.gettempdir(), "autogel_figure.png")
+        render_png(self.ga, self.df, self._fig_options(), png)
+        return self._office_insert(app, png, "figure", "insert_figure")
+
+    def _office_insert(self, app: str, png: str, what: str, step: str, details: dict | None = None):
+        """``png`` into the open Word / PowerPoint / Excel file; plain message on failure (the
+        picture is already on the clipboard then)."""
+        from .office import APPS, OfficeError, insert
         try:
-            render_png(self.ga, self.df, self._fig_options(), png)
-            with self._busy(f"Inserting the figure into {APPS[app]}"):
+            with self._busy(f"Inserting the {what} into {APPS[app]}"):
                 msg = insert(app, png)
         except OfficeError as e:
             self.lbl_status.setText("▸ " + str(e))
             QMessageBox.information(self, "autogel", str(e))
             return None
         except Exception as e:  # noqa: BLE001 - any Office failure: say it plainly, clipboard still works
-            msg = (f"{APPS[app]} did not accept the figure ({type(e).__name__}). It is on the clipboard: "
+            msg = (f"{APPS[app]} did not accept the {what} ({type(e).__name__}). It is on the clipboard: "
                    "paste it with Ctrl+V (⌘V on a Mac).")
             self.lbl_status.setText("▸ " + msg)
             QMessageBox.information(self, "autogel", msg)
             return None
-        self.ga._log("insert_figure", {"app": app}, msg)
+        msg = msg.replace("Figure", what.capitalize(), 1)
+        self.ga._log(step, {"app": app, **(details or {})}, msg)
         self.lbl_status.setText("✔ " + msg)
         self._info(msg)
         return msg
+
+    # ------------------------------------------------------------ lane graph out
+    def _add_graph_buttons(self):
+        """Copy / Insert buttons in the lane graph's bar (user request: the graph into the lab book)."""
+        from .office import APPS
+        b = QPushButton("Copy graph")
+        b.setToolTip("Copies the graph of this lane - or of every lane selected in the picture - for "
+                     "pasting with Ctrl+V (⌘V on a Mac).")
+        b.clicked.connect(lambda: self.copy_profile())
+        self.btn_graph_copy = b
+        self.profile.bar.addWidget(b)
+        for key, name in APPS.items():
+            b = QPushButton(name)
+            b.setToolTip(f"Puts the graph straight into the open {name} file (also copied).")
+            b.clicked.connect(lambda _=False, k=key: self.insert_profile(k))
+            setattr(self, f"btn_graph_{key}", b)
+            self.profile.bar.addWidget(b)
+
+    def _graph_lanes(self) -> list[int]:
+        """Lanes selected in the picture, or the lane the graph shows."""
+        lanes = []
+        if self.ga is not None and "lanes" in self.viewer.layers:
+            sel = self.viewer.layers["lanes"].selected_data
+            lanes = sorted(int(k) for k in sel if 0 <= int(k) < len(self.ga.lanes))
+        return lanes or [self.profile.lane]
+
+    def _profile_png(self) -> tuple[str, list[int]]:
+        """The graph(s) as a print-quality PNG in the temp folder: one panel per lane."""
+        import tempfile
+
+        from matplotlib.figure import Figure
+        lanes = self._graph_lanes()
+        fig = Figure(figsize=(6.5, 2.4 * len(lanes)), layout="constrained", facecolor="white")
+        for k, i in enumerate(lanes):
+            plot_lane(self.ga, i, fig.add_subplot(len(lanes), 1, k + 1), self.df)
+        png = os.path.join(tempfile.gettempdir(), "autogel_lane_graph.png")
+        fig.savefig(png, dpi=200)
+        return png, lanes
+
+    def copy_profile(self, quiet: bool = False):
+        if not self._need() or not self.ga.lanes:
+            return None
+        from qtpy.QtGui import QImage
+        png, lanes = self._profile_png()
+        if not self._to_clipboard(QImage(png)):
+            if not quiet:
+                self._clipboard_failed()
+                return None
+        elif not quiet:
+            which = ", ".join(str(i + 1) for i in lanes)
+            msg = (f"Graph of lane(s) {which} copied: paste it with Ctrl+V (⌘V on a Mac). Tip: select "
+                   "several lanes in the picture (Shift+click) to copy their graphs together.")
+            self.lbl_status.setText("✔ " + msg)
+            self._info(msg)
+        return png, lanes
+
+    def insert_profile(self, app: str):
+        out = self.copy_profile(quiet=True)
+        if out is None:
+            return None
+        png, lanes = out
+        return self._office_insert(app, png, "lane graph", "insert_lane_graph", {"lanes": [i + 1 for i in lanes]})
 
     def save_figure(self, path: str | None = None):
         if not self._need():
@@ -2153,6 +2402,7 @@ class AutogelWidget(QWidget):
         if pre.get("source"):
             bits.append(f'<a href="{pre["source"]}">source</a>')
         self.lbl_ladder.setText("<br>".join(bits))
+        self._ladder_edited()
 
     def _range_preset_changed(self, name: str):
         if name in RESOLUTION_GUIDE:
@@ -2289,6 +2539,15 @@ class AutogelWidget(QWidget):
             cb.setEnabled(cb.count() > 1)
             cb.blockSignals(False)
 
+    def _gel_colormap(self) -> str:
+        return "gray_r" if self.chk_view_reversed.isChecked() else "gray"
+
+    def _view_reversed_toggled(self, on: bool):
+        """Display only: the gel layer's colours are reversed; nothing in the analysis changes."""
+        QSettings("autogel", "autogel").setValue("view_reversed", "1" if on else "0")
+        if "gel" in self.viewer.layers:
+            self.viewer.layers["gel"].colormap = self._gel_colormap()
+
     def _show_image(self):
         if self.ga is None or "gel" not in self.viewer.layers:
             return
@@ -2422,7 +2681,7 @@ class AutogelWidget(QWidget):
         self._fill_table()
         self._refresh_layers()
         if not silent and self.ga.calibrations:
-            self.open_step("results", only=True)
+            self.open_step("results")
 
     def _fill_table(self):
         df = self.df

@@ -174,6 +174,29 @@ def _ladder_ticks(ga) -> list[tuple[float, float, str, str]]:
     return ticks
 
 
+def _size_text(size: float, unit: str) -> str:
+    """1523.4 -> '1520 bp', 0.84 -> '0.84 kb': three significant digits, like a datasheet."""
+    if not np.isfinite(size) or size <= 0:
+        return ""
+    digits = 2 - int(math.floor(math.log10(size)))           # negative: round to tens, hundreds
+    return f"{round(size, digits):.{max(0, digits)}f} {unit}".strip()
+
+
+def _band_size_ticks(ga) -> list[tuple[float, float, str, str]]:
+    """(x, y, text, 'right') for the bands the user asked to label: right of the lane, size from
+    the current calibration (so a new ladder relabels them)."""
+    out = []
+    for a in ga.annotations:
+        if a["kind"] != "bandsize" or not 0 <= a["lane"] < len(ga.lanes):
+            continue
+        lane = ga.lanes[a["lane"]]
+        size, _ext = ga._size_for(a["lane"], a["y"])
+        text = _size_text(size, ga.params.marker_unit)
+        if text:
+            out.append((float(lane.x1) + 4 + float(lane.dx(a["y"])), float(a["y"]), text, "right"))
+    return out
+
+
 def _thin(ticks, gap: float):
     """Drop size labels that would overlap the one above them (per lane side), like the viewer."""
     out, last = [], {}
@@ -205,7 +228,8 @@ def figure_items(ga, df, opts: FigureOptions) -> dict:
     top = _frame(ga, opts, {})[0]
     lanes = lane_label_items(ga, top, opts.label_size) if opts.lane_names else []
     ticks = _thin(_ladder_ticks(ga), 0.8 * _base_size(ga) * opts.label_size * 1.1) if opts.ladder_sizes else []
-    return {"lanes": lanes, "texts": texts, "arrows": arrows, "ticks": ticks}
+    # the user picked these bands: never thinned
+    return {"lanes": lanes, "texts": texts, "arrows": arrows, "ticks": ticks + _band_size_ticks(ga)}
 
 
 def layout(ga, df, opts: FigureOptions) -> dict:
