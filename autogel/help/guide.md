@@ -42,7 +42,8 @@ The better the picture, the better the numbers.
 
 # Step 1: Open your picture
 
-- Click **Open image…** and choose your file.
+- Click **Open image…** and choose your file. Dragging the picture onto the window or
+  *File ▸ Open* works too.
 - autogel turns the picture so the lanes run from top to bottom with the wells at the top, and
   straightens it if it is slightly tilted.
 - **If it is the wrong way round**, use **Rotate 90°**, **Flip ↔** or **Flip ↕**.
@@ -62,7 +63,9 @@ bands in the dark) can be combined with **Add image…**.
   or **gel rows** first.
 - **The picture also shows the tray?** Its edges can be mistaken for wells or bands. Click
   **Mark the gel area…** and drag a box around the gel itself, with the wells inside and the
-  tray edges outside. autogel then looks for lanes and bands only in that box.
+  tray edges outside. autogel then looks for lanes and bands only in that box. If a lane is
+  missing, drag a corner of the box. To analyse the whole picture again, untick
+  **only the gel**.
 
 **To correct a lane:** click **lanes** in the layer list on the left, then use the arrow tool to
 move or resize a box, the delete key to remove it, or the rectangle tool to draw a new one.

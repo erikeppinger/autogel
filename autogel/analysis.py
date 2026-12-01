@@ -31,6 +31,7 @@ SHOULDER_MIN_SHARE = 0.2
 # curved lanes: a traced bend is applied only above this fraction of the lane width
 BEND_MIN_FRAC = 0.15
 WELL_END_MAX = 0.1             # saturated (glowing) wells: lane starts below them, at most this far down
+WELL_PREFER_SATURATED = True   # topmost peak not saturated, a lower one saturated in most lanes: that is the well row
 SHOULDER_D2_SNR = 6.0
 
 
@@ -276,6 +277,9 @@ class Band:
 # stays as the second candidate; the one that explains the band blobs better wins (_lane_fit_score).
 BLOB_K = 4.0             # blob threshold: median + 4 robust SDs of the band-feature image inside the gel
 BLOB_MIN_SUPPORT = 0.1   # a lane needs >= 10 % of a typical lane's band signal (edge artefacts, specks)
+BLOB_NARROW_FRAC = 0.6   # lanes from the bands rejected when most are narrower than 60 % of their own spacing x 0.8
+BLOB_FROM_WELL = True    # with a hand-drawn box only: band blobs from the well row down (a box drawn over a tray
+                         # rim); on whole pictures it cost 3.5 points recall on the routine lab gels
 
 
 def _extent(prof: np.ndarray) -> tuple[int, int]:
@@ -572,10 +576,24 @@ class GelAnalysis:
                 cand = [(float(p), width) for p in peaks]
                 how = "regular comb"
                 if self.params.lane_method in ("auto", "bands"):
-                    bl = _band_blobs(bandimg[ra:rb, ca:cb], a[ra:rb, ca:cb])
+                    # only from the wells down: above them are tray rims, frames and labels, whose
+                    # bright patches looked like band blobs (user's tray gel: a box drawn over the
+                    # rim gave narrow, shifted lanes)
+                    top = ra
+                    if BLOB_FROM_WELL and self.params.crop:   # a hand-drawn box, often over a rim
+                        w0 = int(self._find_well(a[ra:rb, ca:cb], peaks, width,
+                                                 sat=self.gel.raw_max[ra:rb, ca:cb])[0])
+                        top = ra + max(0, w0 - int(0.01 * h))
+                    bl = _band_blobs(bandimg[top:rb, ca:cb], a[top:rb, ca:cb])
                     from_bands = _lanes_from_blobs(bl, self.params.n_lanes)
                     if self.params.n_lanes and len(from_bands) != int(self.params.n_lanes):
                         from_bands = []                    # the user's lane count is binding
+                    # mostly narrow lanes are streaks or rim patches, not wells (a few narrow
+                    # ladder lanes next to wide sample lanes are fine)
+                    if from_bands and self.params.lane_method == "auto" and len(from_bands) > 2:
+                        own = 0.8 * float(np.median(np.diff(sorted(x for x, _ in from_bands))))
+                        if sum(w_ < BLOB_NARROW_FRAC * own for _, w_ in from_bands) > len(from_bands) / 2:
+                            from_bands = []
                     if from_bands and (self.params.lane_method == "bands" or
                                        _lane_fit_score(from_bands, bl) > _lane_fit_score(cand, bl) + 0.02):
                         cand, how = from_bands, "from the bands"
@@ -785,6 +803,19 @@ class GelAnalysis:
         if not good:
             return float(g0 + int(H * .01)), float(g0 + int(H * .01))
         k = good[0]
+
+        def saturated_lanes(c, reach=2):
+            """Lanes with saturated pixels within ``reach`` rows of candidate row c."""
+            if sat is None or not len(peaks):
+                return 0
+            rows = sat[g0 + max(0, c - reach): g0 + c + reach + 1]
+            return sum(bool(rows[:, max(0, int(p - width / 2)): int(p + width / 2) + 1].any()) for p in peaks)
+        # A tray rim above glowing wells (user's tray gel): the rim never saturates, overloaded
+        # wells do in most lanes. Only then the lower, saturated candidate is the well row.
+        if WELL_PREFER_SATURATED and sat is not None and len(good) > 1 and saturated_lanes(k) == 0:
+            glowing = [c for c in good[1:] if saturated_lanes(c, reach=int(0.02 * H)) >= 0.5 * len(peaks)]
+            if glowing:
+                k = glowing[0]
         half = float(np.percentile(rowp, 20)) + 0.5 * (rowp[k] - float(np.percentile(rowp, 20)))
         edge = k
         while edge + 1 < len(rowp) and rowp[edge + 1] > half and rowp[edge + 1] <= rowp[edge] + 1e-9 * abs(rowp[k]):

@@ -1028,3 +1028,24 @@ def test_label_style_size_colour_bold_font(tmp_path, gel):
     ga.set_annotations([{"kind": "text", "x": 500, "y": 600, "text": "XXXX", "color": "#D55E00"}])
     small = np.all(np.abs(np.asarray(render_png(ga, None, opts)).astype(int) - [0xD5, 0x5E, 0x00]) < 30, axis=2).sum()
     assert red > 3 * small
+
+
+def test_tray_rim_above_glowing_wells(tmp_path):
+    # user's tray gel: the tray rim above the wells was taken as the well row, so the glowing
+    # wells became bands - also inside a gel-area box drawn over the rim
+    path = make_gel(str(tmp_path / "g.tif"), lanes=standard_lanes())
+    img = tifffile.imread(path).astype(float)
+    img[18:28, 20:980] += 20000                            # rim: ~20 % of the wells (as on the real gel), not saturated
+    for k in range(10):                                    # glowing, saturated wells
+        xc = 140 + k * 80
+        img[60:120, xc - 25: xc + 25] = 65535
+    tifffile.imwrite(path, np.clip(img, 0, 65535).astype(np.uint16))
+    for crop in (None, [5, 1190, 10, 990]):                # whole picture, and a box over the rim
+        ga = GelAnalysis(path, Params(n_lanes=10))
+        if crop:
+            ga.set_crop(crop)
+        ga.detect_lanes()
+        ga.detect_bands()
+        assert min(l.y0 for l in ga.lanes) + 10 >= 115, crop
+        assert not [b for b in ga.bands if b.y < 125], crop
+        assert len([b for b in ga.bands if b.lane == 4]) == 2, crop

@@ -533,33 +533,68 @@ def test_sample_sheet_buttons(ui, tmp_path):
     assert not (tmp_path / "out2").exists()
 
 
+def test_picture_opened_with_napari_is_taken_over(ui, tmp_path):
+    # user report: File > Open showed the picture, but autogel did not "recognise" it
+    w, v, msgs, tmp = ui
+    from .synth import make_gel
+    lad, _ = ladder(sizes=SIZES)
+    other = make_gel(str(tmp_path / "other.tif"), n_lanes=6, lanes={0: lad})
+    v.open(other)                                          # what napari's File > Open does
+    pump(1.5)
+    assert w.ga is not None and os.path.abspath(w.ga.path) == os.path.abspath(other)
+    assert [l.name for l in v.layers if l.name == "other"] == []      # no stray plain copy
+    assert "gel" in v.layers
+    w.sp_lanes.setValue(6)
+    w.detect_lanes()
+    assert len(w.ga.lanes) == 6
+
+
 def test_mark_gel_area(ui):
     # user report: tray edges taken for wells and bands; the fix is a box around the gel
     w, v, msgs, tmp = ui
     ready(w)
     assert w.btn_gel_area.isVisibleTo(w)                  # Easy mode too
-    rl = v.layers["analysed region"]
+    assert "analysed region" not in v.layers               # made only when needed
+    rl = w._ensure_layer("analysed region")
     rl.add_rectangles([np.array([[0, 0], [0, 999], [1199, 999], [1199, 0]], float)])   # an old box
     pump(1.5)
     w.btn_gel_area.click()
     assert v.layers.selection.active is rl and rl.mode == "add_rectangle" and len(rl.data) == 0
     assert "Drag a box around the gel" in w.lbl_status.text()
+    # user report: the box "stopped in the middle" - a drag that pauses must not be applied
+    # half-way: napari reports the drag in progress ("adding") and its end ("added")
+    from napari.layers.base._base_constants import ActionType
+    before = list(w.ga.params.crop)                       # the old box from above
+    w._schedule("crop", type("E", (), {"action": ActionType.ADDING})())
+    pump(1.5)                                              # the user is still dragging
+    assert list(w.ga.params.crop) == before                # nothing applied half-way
     rl.add_rectangles([np.array([[30, 60], [30, 960], [1150, 960], [1150, 60]], float)])
     pump(1.5)                                              # edits apply after a short pause
     assert [round(x) for x in w.ga.params.crop] == [30, 1150, 60, 960]
     assert len(w.ga.lanes) == 10 and all(l.y0 >= 30 and l.y1 <= 1150 for l in w.ga.lanes)
     assert all(l.x0 >= 60 and l.x1 <= 960 for l in w.ga.lanes) and w.ga.bands
-    assert rl.mode == "pan_zoom"
+    # the box stays selected so it can be corrected; the status line says how
+    assert rl.mode == "select" and rl.selected_data == {0}
+    assert "10 lanes found inside the box" in w.lbl_status.text()
+    assert w.chk_crop.isChecked()
+    # user report: unticking "only the gel" did not remove the drawn box
+    w.chk_crop.setChecked(False)
+    assert w.ga.params.crop is None and len(rl.data) == 0
+    assert "whole picture" in w.lbl_status.text()
+    w.detect_lanes()
+    assert max(l.y1 for l in w.ga.lanes) > 1150             # lanes over the whole picture again
 
 
 def test_figure_tools(ui, tmp_path):
     # user request: texts, arrows, movable and rotatable lane names; PNG + editable SVG
     w, v, msgs, tmp = ui
     ready(w)
-    lab, arr = v.layers["figure labels"], v.layers["figure arrows"]
-    assert not lab.visible                                 # out of the way until used
+    # out of the way until used (user report: the layer list looked overloaded)
+    assert "figure labels" not in v.layers and "figure arrows" not in v.layers
+    assert {"analysed region", "gel splits"}.isdisjoint(l.name for l in v.layers)
     w.ed_fig_text.setText("PCR product")
     w.btn_fig_text.click()
+    lab, arr = v.layers["figure labels"], v.layers["figure arrows"]
     assert lab.visible and v.layers.selection.active is lab
     assert [a["text"] for a in w.ga.annotations if a["kind"] == "text"] == ["PCR product"]
     assert len(lab.data) == 11                             # 10 lane names + the text

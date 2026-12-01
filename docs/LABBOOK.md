@@ -112,6 +112,62 @@ replayable log.
 
 ## 6. Change log
 
+### 0.5.2.dev0 – 2026-12-01 – branch `develop`: screen recording of a user session
+User sent a screen recording (43.7 s; frames extracted with the ffmpeg that comes with ChimeraX,
+no download): open the tray gel, 10 lanes, *only the gel* ticked, detect lanes and bands, **Mark
+the gel area…**, then untick *only the gel* and detect lanes again. Plus three remarks: the box
+"stops in the middle" while cropping, the layer list on the left looks overloaded, and *File ▸
+Open* shows a picture that autogel does not take up.
+
+**Box cut off half-way (bug)**
+- napari reports a drag in progress ("adding", "changing") and its end ("added", "changed").
+  autogel applied every edit 0.5 s after the last event, so a drag that paused for half a second
+  was taken as final: the box (and in principle lanes, bands, labels) was cut off mid-drag and
+  re-detection started. In the recording the box ended at mid-height and left out the right
+  ladder lane; with 10 lanes forced into 9 real ones, lane 1 (marker) sat in empty space left of
+  the ladder.
+- Now in-progress events are ignored and a pending update is held while a drag runs. After the
+  box is drawn it stays selected with its corner handles, and the status line says how many lanes
+  it holds and how to include a missing one.
+
+**Unticking "only the gel" did nothing (bug)**
+- The tick box only switched the automatic crop; a drawn box stayed in effect, and the tick box
+  showed itself ticked again. Now unticking analyses the whole picture again and removes the box.
+
+**File ▸ Open / drag and drop (bug)**
+- napari's own opening added a plain image layer that autogel ignored. autogel now takes over any
+  picture opened that way (the plain layer is removed, the picture loaded as with *Open image…*).
+
+**Crowded layer list**
+- 11 layers at every start. The analysed region, gel splits and figure layers are now created
+  when needed, the saturation overlay only for pictures with clipped pixels: 6–7 layers for a
+  normal gel. Found while testing: figure layers created on first use started empty and "Add
+  text" read that as every lane name deleted; they are now filled when created.
+
+**Hand test on screen 1 (user request) and what it found**
+- A drag with a 1.5 s pause: nothing re-detected during the pause; after release the box covers
+  the gel, stays selected, status "10 lanes found inside the box".
+- But a box started above the tray rim (easy by hand) gave narrow, shifted sample lanes and well
+  "bands" again (the user saw it in the screenshot). Two causes:
+  - the lane finder from the bands also used the rim's bright patches: inside a hand-drawn box
+    it now looks only from the well row down, and a proposal whose lanes are mostly narrower than
+    60 % of its own spacing (streaks, not wells) is rejected; the lab gels' narrow ladder lanes
+    next to wide samples keep working (8 lanes from the bands as before). "From the well row
+    down" on every picture cost 3.5 points of recall on the routine lab gels (benchmark with each
+    change switched off in turn: only this one mattered), hence only with a drawn box;
+  - the well finder took the rim (topmost peak) as the well row: when that peak has no saturated
+    pixels and a lower one is saturated in at least half of the lanes, the lower one is the well
+    row (glowing, overloaded wells; a tray rim never saturates). Only with saturated wells, so
+    ordinary gels are untouched.
+- On the user's gel the well row is now found even on the whole picture without a box (332
+  instead of the rim at 129): no bands above the wells; with a box over the rim: all 10 lanes on
+  their wells, no well bands, the tray edge outside.
+
+**Checked:** ruff clean; new tests: a paused drag is not applied, the box stays selected, unticking
+removes it and lanes span the whole picture again; a picture opened with `viewer.open` is taken
+over; no optional layers at start; tray rim above glowing wells, with and without a box (fails
+with the new rule switched off). Benchmark and full suite: see commit.
+
 ### 0.5.1 – 2026-11-30 – release: `develop` moved to `main`
 User decision: release the work since 0.5.0 (0.5.1.dev0 – dev2 below). What changed for users:
 - **Batch:** the Batch button works again (it did nothing in 0.5.0); a **sample sheet** gives

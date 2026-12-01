@@ -243,6 +243,8 @@ class AutogelWidget(QWidget):
         self.profile.on_lane = self._profile_lane_changed
         self.profile.on_hover = self._profile_hover
         self.viewer.window.add_dock_widget(self.profile, name="lane profile", area="bottom")
+        # pictures opened with napari's own File > Open or dropped onto the window
+        self.viewer.layers.events.inserted.connect(self._layer_inserted)
         self._apply_mode()
 
     # ================================================================== UI
@@ -389,9 +391,10 @@ class AutogelWidget(QWidget):
         self._expert_items.append((f, self.chk_curved))
         self.chk_crop = QCheckBox("only the gel (auto-crop)")
         self.chk_crop.setChecked(Params.auto_crop)
-        self.chk_crop.setToolTip("Ignore the tray, film edge or frame around the gel / membrane. The analysed "
-                                 "region is shown as a rectangle (layer 'analysed region'); drag or resize it "
-                                 "to set it by hand.")
+        self.chk_crop.setToolTip("Ignore the tray, film edge or frame around the gel / membrane: autogel looks "
+                                 "for the gel itself, or uses the box you drew with 'Mark the gel area'. "
+                                 "Untick to analyse the whole picture again (this also removes the box).")
+        self.chk_crop.toggled.connect(lambda on: self._crop_toggled(on))
         f.addRow(self.chk_crop)
         b = QPushButton("Mark the gel area…")
         b.setToolTip("When the picture also shows the tray, its edges can be taken for wells or bands. "
@@ -952,6 +955,75 @@ class AutogelWidget(QWidget):
             ga = GelAnalysis(path, p, orientation=orientation)
             self._set_analysis(ga)
 
+    def _ensure_layer(self, name: str):
+        """The layer ``name``, created on first use with its event hooks. Only gels that need
+        them get the analysed region, gel splits, figure and saturation layers."""
+        if name in self.viewer.layers:
+            return self.viewer.layers[name]
+        was, self._updating = self._updating, True
+        try:
+            if name == "saturated":
+                layer = self.viewer.add_image(self.ga.gel.raw_max.astype(np.float32), name="saturated",
+                                              colormap=self._sat_colormap(), blending="translucent",
+                                              contrast_limits=(0, 1), opacity=1.0)
+            elif name == "analysed region":
+                layer = self.viewer.add_shapes(name="analysed region", shape_type="rectangle",
+                                               edge_color="#999999", face_color="transparent", edge_width=3)
+                layer.events.data.connect(lambda e: self._schedule("crop", e))
+            elif name == "gel splits":
+                layer = self.viewer.add_shapes(name="gel splits", shape_type="line", edge_color="#009E73",
+                                               edge_width=4)
+                layer.events.data.connect(lambda e: self._schedule("tiers", e))
+            elif name in ("figure labels", "figure arrows"):
+                arrows = self.viewer.add_shapes(name="figure arrows", shape_type="line",
+                                                edge_color="#F0E442", edge_width=4,
+                                                features={"color": np.empty(0, dtype=str)})
+                # each label has a ring as grab handle, centred where the text sits on the figure
+                # and big enough to hit at any zoom (a small dot under the text could not be grabbed)
+                labels = self.viewer.add_points(
+                    np.empty((0, 2)), name="figure labels", size=max(12.0, 0.025 * self.ga.data.shape[0]),
+                    face_color="transparent", border_color="#F0E442", border_width=0.12,
+                    border_width_is_relative=True,
+                    text={"string": "{text}", "anchor": "center", "color": "#F0E442", "size": 11},
+                    features={"kind": np.empty(0, dtype=str), "lane": np.empty(0, int),
+                              "text": np.empty(0, dtype=str), "angle": np.empty(0), "size": np.empty(0),
+                              "color": np.empty(0, dtype=str), "bold": np.empty(0, dtype=bool)})
+                arrows.events.data.connect(lambda e: self._schedule("figure", e))
+                labels.events.data.connect(lambda e: self._schedule("figure", e))
+                labels.events.highlight.connect(lambda e: self._figure_label_selected())
+                layer = labels if name == "figure labels" else arrows
+            else:
+                raise KeyError(name)
+        finally:
+            self._updating = was
+        return layer
+
+    def _layer_inserted(self, event):
+        """A picture opened through napari (File > Open, drag and drop) instead of the panel:
+        take it over, as with 'Open image…'. Before, it showed but autogel did not know it."""
+        layer = getattr(event, "value", None)
+        if self._updating or layer is None or getattr(self, "_adopting", False):
+            return
+        from napari.layers import Image
+        path = getattr(getattr(layer, "source", None), "path", None)
+        if not isinstance(layer, Image) or not path or not os.path.isfile(str(path)):
+            return
+        if self.ga is not None and os.path.abspath(str(path)) == os.path.abspath(self.ga.path) \
+                and layer.name == "gel":
+            return
+        QTimer.singleShot(0, lambda: self._adopt_picture(layer, str(path)))
+
+    def _adopt_picture(self, layer, path: str):
+        self._adopting = True
+        try:
+            if layer in self.viewer.layers:
+                self.viewer.layers.remove(layer)
+            self.open_image(path)
+        except Exception as e:  # noqa: BLE001 - not a picture autogel can read: say so plainly
+            QMessageBox.warning(self, "autogel", f"autogel could not open {os.path.basename(path)}:\n{e}")
+        finally:
+            self._adopting = False
+
     def _set_analysis(self, ga: GelAnalysis):
         self.ga = ga
         self.txt_log.clear()
@@ -977,20 +1049,13 @@ class AutogelWidget(QWidget):
             a = ga.data
             lo, hi = np.percentile(a, [0.5, 99.7])
             self.viewer.add_image(a, name="gel", colormap="gray", contrast_limits=(lo, hi))
-            self.viewer.add_image(ga.gel.raw_max.astype(np.float32), name="saturated",
-                                  colormap=self._sat_colormap(), blending="translucent",
-                                  contrast_limits=(0, 1), opacity=1.0)
+            if ga.gel.raw_max.any():                  # only pictures with clipped pixels need it
+                self._ensure_layer("saturated")
             self.viewer.add_shapes(name="highlight", shape_type="rectangle", edge_color="#CC79A7",
                                    face_color="transparent", edge_width=6, opacity=1.0)
             lanes = self.viewer.add_shapes(name="lanes", shape_type="rectangle",
                                            edge_color=self.colors["lane"],
                                            face_color="transparent", edge_width=2)
-            region = self.viewer.add_shapes(name="analysed region", shape_type="rectangle",
-                                            edge_color="#999999", face_color="transparent", edge_width=3)
-            region.events.data.connect(lambda e: self._schedule("crop"))
-            tiers = self.viewer.add_shapes(name="gel splits", shape_type="line", edge_color="#009E73",
-                                           edge_width=4)
-            tiers.events.data.connect(lambda e: self._schedule("tiers"))
             bands = self.viewer.add_shapes(name="bands", shape_type="rectangle",
                                            edge_color=self.colors["band"],
                                            face_color="transparent", edge_width=1.5)
@@ -1002,29 +1067,16 @@ class AutogelWidget(QWidget):
                                             text={"string": "{label}", "anchor": anchor,
                                                   "color": self.colors["label_text"], "size": 8},
                                             features={"label": np.empty(0, dtype=str)})
-            # figure for the lab book: shown once a figure tool is used (or the session has notes)
-            arrows = self.viewer.add_shapes(name="figure arrows", shape_type="line", edge_color="#F0E442",
-                                            edge_width=4, visible=bool(ga.annotations),
-                                            features={"color": np.empty(0, dtype=str)})
-            # each label has a ring as grab handle, centred where the text sits on the figure and
-            # big enough to hit at any zoom (a small dot under the text could not be grabbed)
-            labels = self.viewer.add_points(np.empty((0, 2)), name="figure labels",
-                                            size=max(12.0, 0.025 * ga.data.shape[0]),
-                                            face_color="transparent", border_color="#F0E442",
-                                            border_width=0.12, border_width_is_relative=True,
-                                            visible=bool(ga.annotations),
-                                            text={"string": "{text}", "anchor": "center", "color": "#F0E442",
-                                                  "size": 11},
-                                            features={"kind": np.empty(0, dtype=str), "lane": np.empty(0, int),
-                                                      "text": np.empty(0, dtype=str), "angle": np.empty(0),
-                                                      "size": np.empty(0), "color": np.empty(0, dtype=str),
-                                                      "bold": np.empty(0, dtype=bool)})
-            arrows.events.data.connect(lambda e: self._schedule("figure"))
-            labels.events.data.connect(lambda e: self._schedule("figure"))
-            labels.events.highlight.connect(lambda e: self._figure_label_selected())
+            # layers only some gels need are made when needed: a crowded layer list confused users
+            if ga.params.crop or ga.params.auto_crop:
+                self._ensure_layer("analysed region")
+            if (ga.params.n_tiers or 1) > 1 or (ga.params.n_columns or 1) > 1:
+                self._ensure_layer("gel splits")
+            if ga.annotations:                        # a session with a figure
+                self._ensure_layer("figure labels")
             self.viewer.layers.selection.active = bands
-            lanes.events.data.connect(lambda e: self._schedule("lanes"))
-            bands.events.data.connect(lambda e: self._schedule("bands"))
+            lanes.events.data.connect(lambda e: self._schedule("lanes", e))
+            bands.events.data.connect(lambda e: self._schedule("bands", e))
             lanes.events.highlight.connect(lambda e: self._lane_selected())
             bands.events.highlight.connect(lambda e: self._band_selected())
             self.viewer.reset_view()
@@ -1230,7 +1282,11 @@ class AutogelWidget(QWidget):
 
     def _fig_layers(self, show: bool = False):
         if "figure labels" not in self.viewer.layers:
-            return None, None
+            if not show:
+                return None, None
+            self._ensure_layer("figure labels")
+            self._fill_figure_layers()          # with the lane names; an empty layer would read
+                                                # as "every lane name deleted"
         lab, arr = self.viewer.layers["figure labels"], self.viewer.layers["figure arrows"]
         if show and not lab.visible:
             lab.visible = arr.visible = True
@@ -1469,12 +1525,27 @@ class AutogelWidget(QWidget):
                                 "'Convert to Shape').")
         return png, svg
 
+    def _crop_toggled(self, on: bool):
+        """Unticking 'only the gel' means: the whole picture again - also without a drawn box."""
+        if self.ga is None or on or not self.ga.params.crop:
+            return
+        self.ga.set_crop(None, reason="'only the gel' unticked")
+        if "analysed region" in self.viewer.layers:
+            self._updating = True
+            try:
+                self.viewer.layers["analysed region"].data = []
+            finally:
+                self._updating = False
+        msg = "The whole picture is analysed again: click Detect lanes."
+        self.lbl_status.setText("▸ " + msg)
+        self._info(msg)
+
     def mark_gel_area(self):
         """Let the user drag a box around the gel; lanes and bands are then searched only there
         (the box is the 'analysed region'; drawing it re-detects lanes and bands)."""
-        if not self._need() or "analysed region" not in self.viewer.layers:
+        if not self._need():
             return
-        rl = self.viewer.layers["analysed region"]
+        rl = self._ensure_layer("analysed region")
         self._updating = True              # clearing the old box is not an edit
         try:
             rl.data = []
@@ -1482,13 +1553,22 @@ class AutogelWidget(QWidget):
             self._updating = False
         self.viewer.layers.selection.active = rl
         rl.mode = "add_rectangle"
-        msg = ("Drag a box around the gel itself: wells inside, tray edges outside. "
+        msg = ("Drag a box around the gel itself: all lanes and the wells inside, tray edges outside. "
                "autogel then finds the lanes and bands only in the box.")
         self.lbl_status.setText("▸ " + msg)
         self._info(msg)
 
-    def _schedule(self, which):
+    def _schedule(self, which, event=None):
         if self._updating or self.ga is None:
+            return
+        # napari reports a drag in progress ("adding", "changing", "removing") and its end
+        # ("added", ...). Applying an edit mid-drag cut drawn boxes off halfway (user report):
+        # wait for the end, and hold any pending update while the user is still dragging.
+        action = str(getattr(getattr(event, "action", None), "value", getattr(event, "action", "")) or "")
+        if action.endswith("ing"):
+            self._timer.stop()
+            if self._pending:
+                self._pending.add(which)
             return
         self._pending.add(which)
         self._timer.start()
@@ -1541,9 +1621,13 @@ class AutogelWidget(QWidget):
                     self.ga.detect_lanes()
                     self.ga.detect_bands()
                 lanes_changed = True
-                rl = self.viewer.layers["analysed region"]
-                if rl.mode == "add_rectangle":       # one box is enough: back to normal viewing
-                    rl.mode = "pan_zoom"
+                self._select_region = True            # after the redraw: keep the box selected
+                self.chk_crop.blockSignals(True)
+                self.chk_crop.setChecked(True)
+                self.chk_crop.blockSignals(False)
+                self._after_edit_msg = (f"{len(self.ga.lanes)} lanes found inside the box. If a lane is "
+                                        "missing or a lane sits where there is none, drag a corner of the "
+                                        "box (layer 'analysed region') so that every lane is inside.")
             elif new is None and self.ga.params.crop:
                 self.ga.set_crop(None, reason="region deleted in viewer")
                 lanes_changed = True
@@ -1595,6 +1679,18 @@ class AutogelWidget(QWidget):
             return
         self._refresh_layers()
         self.quantify(silent=True)
+        if getattr(self, "_select_region", False) and "analysed region" in self.viewer.layers:
+            self._select_region = False               # one box is enough; keep it selected with its
+            rl = self.viewer.layers["analysed region"]  # corner handles so it can be corrected at once
+            if len(rl.data):
+                self.viewer.layers.selection.active = rl
+                rl.mode = "select"
+                rl.selected_data = {0}
+        msg = getattr(self, "_after_edit_msg", None)
+        if msg:                                       # e.g. after drawing the gel area: what to check
+            self._after_edit_msg = None
+            self.lbl_status.setText("▸ " + msg)
+            self._info(msg)
 
     # ------------------------------------------------------------ display
     @property
@@ -1632,13 +1728,15 @@ class AutogelWidget(QWidget):
                 h = float(np.median([l.y1 - l.y0 for l in ga.lanes]))
                 lanes.text = {"string": "{name}", "anchor": "center", "color": col["lane_text"],
                               "size": 8, "translation": [-(h / 2 + 25), 0]}
-            if "analysed region" in self.viewer.layers:
-                rl = self.viewer.layers["analysed region"]
+            H, W = ga.data.shape
+            y0, y1, x0, x1 = ga.region()
+            if (y0, y1, x0, x1) != (0, H, 0, W) or "analysed region" in self.viewer.layers:
+                rl = self._ensure_layer("analysed region")
                 rl.data = []
-                H, W = ga.data.shape
-                y0, y1, x0, x1 = ga.region()
                 if (y0, y1, x0, x1) != (0, H, 0, W):
                     rl.add_rectangles([_rect(y0, x0, y1, x1)], edge_color="#999999", edge_width=3)
+            if (ga.params.n_tiers or 1) > 1 or (ga.params.n_columns or 1) > 1:
+                self._ensure_layer("gel splits")
             if "gel splits" in self.viewer.layers:
                 tl = self.viewer.layers["gel splits"]
                 tl.data = []
@@ -2007,8 +2105,8 @@ class AutogelWidget(QWidget):
         layer = self.viewer.layers["gel"]
         layer.data = a
         layer.contrast_limits = (float(lo), float(max(hi, lo + 1e-6)))
-        if "saturated" in self.viewer.layers:
-            self.viewer.layers["saturated"].data = self.ga.gel.raw_max.astype(np.float32)
+        if "saturated" in self.viewer.layers or self.ga.gel.raw_max.any():
+            self._ensure_layer("saturated").data = self.ga.gel.raw_max.astype(np.float32)
 
     def _channel_changed(self, _=None):
         if self.ga is None:
