@@ -790,6 +790,24 @@ class AutogelWidget(QWidget):
         self.btn_fig_save = b
         row.addWidget(b)
         f.addRow(row)
+        row = QHBoxLayout()
+        b = QPushButton("Copy figure")
+        b.setToolTip("Puts the figure on the clipboard: paste it with Ctrl+V (⌘V on a Mac) into Word, "
+                     "PowerPoint, Excel, OneNote or your electronic lab notebook.")
+        b.clicked.connect(lambda: self.copy_figure())
+        self.btn_fig_copy = b
+        row.addWidget(b)
+        b = QPushButton("Insert into ▾")
+        b.setToolTip("Puts the figure straight into the open document: Word at the cursor, PowerPoint on "
+                     "a new slide, Excel at the selected cell.")
+        m = QMenu(b)
+        from .office import APPS
+        for key, name in APPS.items():
+            m.addAction(name, lambda k=key: self.insert_figure(k))
+        b.setMenu(m)
+        self.btn_fig_insert = b
+        row.addWidget(b)
+        f.addRow(row)
         lay.addWidget(g)
         lay.addStretch()
 
@@ -1500,6 +1518,55 @@ class AutogelWidget(QWidget):
         self._preview = dlg
         dlg.show()
         return dlg
+
+    def copy_figure(self, quiet: bool = False) -> bool:
+        """The figure (exactly as saved) on the clipboard, for pasting anywhere."""
+        if not self._need():
+            return False
+        from qtpy.QtGui import QImage
+        from qtpy.QtWidgets import QApplication
+
+        from .figure import render_png
+        self._sync_figure()
+        im = render_png(self.ga, self.df, self._fig_options()).convert("RGB")
+        data = im.tobytes("raw", "RGB")
+        qimg = QImage(data, im.width, im.height, 3 * im.width, QImage.Format.Format_RGB888).copy()
+        QApplication.clipboard().setImage(qimg)
+        if not quiet:
+            msg = ("Figure copied: paste it with Ctrl+V (⌘V on a Mac) in Word, PowerPoint, Excel or your "
+                   "lab notebook.")
+            self.lbl_status.setText("✔ " + msg)
+            self._info(msg)
+        return True
+
+    def insert_figure(self, app: str):
+        """Into the open Word document / PowerPoint presentation / Excel sheet. The figure is copied
+        to the clipboard first, so it can always be pasted by hand if Office does not cooperate."""
+        if not self.copy_figure(quiet=True):
+            return
+        import tempfile
+
+        from .figure import render_png
+        from .office import APPS, OfficeError, insert
+        png = os.path.join(tempfile.gettempdir(), "autogel_figure.png")
+        try:
+            render_png(self.ga, self.df, self._fig_options(), png)
+            with self._busy(f"Inserting the figure into {APPS[app]}"):
+                msg = insert(app, png)
+        except OfficeError as e:
+            self.lbl_status.setText("▸ " + str(e))
+            QMessageBox.information(self, "autogel", str(e))
+            return None
+        except Exception as e:  # noqa: BLE001 - any Office failure: say it plainly, clipboard still works
+            msg = (f"{APPS[app]} did not accept the figure ({type(e).__name__}). It is on the clipboard: "
+                   "paste it with Ctrl+V (⌘V on a Mac).")
+            self.lbl_status.setText("▸ " + msg)
+            QMessageBox.information(self, "autogel", msg)
+            return None
+        self.ga._log("insert_figure", {"app": app}, msg)
+        self.lbl_status.setText("✔ " + msg)
+        self._info(msg)
+        return msg
 
     def save_figure(self, path: str | None = None):
         if not self._need():

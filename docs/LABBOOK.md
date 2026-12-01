@@ -112,6 +112,27 @@ replayable log.
 
 ## 6. Change log
 
+### 0.5.2.dev1 – 2026-12-01 – branch `develop`: figure into Word, PowerPoint, Excel
+User request: put the figure into Word, Excel or PowerPoint with buttons, also on macOS.
+
+- **Copy figure:** the rendered figure on the clipboard (Qt), for Ctrl+V / ⌘V anywhere.
+- **Insert into ▾** (`autogel/office.py`): Windows through Office's COM interface (`pywin32`, now
+  in the `gui` extra for Windows only): Word inserts at the cursor (embedded, not linked; scaled
+  to the usable page width), PowerPoint adds a blank slide after the current one with the figure
+  centred and fitted (92 %), Excel places it at the selected cell (at most 480 pt wide). macOS:
+  Office for Mac is sandboxed and cannot read files outside its container, so the figure goes on
+  the clipboard and the app pastes it (AppleScript `paste object` / `paste worksheet`); a refused
+  Automation permission (-1743) and a missing document get plain messages. Every route copies
+  to the clipboard first, so pasting by hand always works.
+- **Tested:** Windows, with separate hidden instances (the user's own Word, open at the time, was
+  not touched; checked by process id): Word 385 pt at the cursor within a 454 pt page, Excel at
+  cell C5, PowerPoint on a new slide 2, centred 385 × 418 pt on 960 × 540. Logic with stand-ins for
+  all three apps and for `osascript` (`tests/test_office.py`); GUI: Copy puts an image on the
+  clipboard, Insert reports success or the plain error and leaves the figure on the clipboard.
+  **Not tested:** macOS with real Office (no Mac available).
+- Also: a redesign mockup of the panel (steps that fold, one main button per step, a quieter left
+  side in Easy mode) for the user to react to before it is built.
+
 ### 0.5.2.dev0 – 2026-12-01 – branch `develop`: screen recording of a user session
 User sent a screen recording (43.7 s; frames extracted with the ffmpeg that comes with ChimeraX,
 no download): open the tray gel, 10 lanes, *only the gel* ticked, detect lanes and bands, **Mark

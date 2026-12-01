@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-gui = ["napari[pyqt6]>=0.5", "qtpy"]
+gui = ["napari[pyqt6]>=0.5", "qtpy", "pywin32; sys_platform == 'win32'"]   # pywin32: insert figures into Office (Windows)
 ai = ["onnxruntime"]
 dev = ["pytest"]
 

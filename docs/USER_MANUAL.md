@@ -530,6 +530,15 @@ Section **6  Figure for the lab book** turns the analysed gel into a presentable
   Inkscape and Illustrator; in PowerPoint insert it as a picture and choose *Convert to Shape* to
   edit the items. The SVG names the font with Arial/Helvetica as fallbacks; sizes, colours and
   bold are attributes of each text.
+- **Copy figure** puts the rendered figure (as saved) on the clipboard for Ctrl+V / ⌘V anywhere.
+- **Insert into ▾ Word / PowerPoint / Excel** puts it into the open file: Word at the cursor (scaled
+  to the page width), PowerPoint on a new blank slide after the current one (centred, fitted),
+  Excel at the selected cell (at most about 17 cm wide). On Windows through Office's automation
+  interface (package `pywin32`, installed with the GUI); on macOS the figure is pasted by the app
+  through AppleScript - the first time macOS asks whether autogel may control Word/PowerPoint/
+  Excel (System Settings > Privacy & Security > Automation). The figure is always copied to the
+  clipboard first, so when Office is not open or refuses, ⌘V/Ctrl+V still works; the message
+  says why. The macOS path could not be tested with real Office here.
 - Texts, arrows and moved, rotated or hidden lane names are stored in the session
   (`annotations`) and logged. Lane names that were not touched follow the lanes when they are
   detected again.

@@ -643,6 +643,41 @@ def test_figure_tools(ui, tmp_path):
     assert kinds == ["arrow", "lane", "lane", "text"]          # moved + hidden lane name, text, arrow
 
 
+def test_copy_and_insert_figure(ui, monkeypatch):
+    # user request: put the figure into Word / PowerPoint / Excel via buttons (Windows and Mac)
+    w, v, msgs, tmp = ui
+    ready(w)
+    from qtpy.QtWidgets import QApplication
+
+    from autogel import office
+    QApplication.clipboard().clear()
+    w.btn_fig_copy.click()
+    img = QApplication.clipboard().image()
+    assert not img.isNull() and img.width() > 200
+    assert "Figure copied" in w.lbl_status.text()
+    seen = []
+
+    def fake_insert(app, png):
+        seen.append((app, png))
+        return f"Figure inserted into Test.{app}"
+    monkeypatch.setattr(office, "insert", fake_insert)
+    QApplication.clipboard().clear()
+    actions = {a.text(): a for a in w.btn_fig_insert.menu().actions()}
+    assert set(actions) == {"Word", "PowerPoint", "Excel"}
+    actions["PowerPoint"].trigger()
+    assert seen and seen[0][0] == "powerpoint" and os.path.exists(seen[0][1])
+    assert not QApplication.clipboard().image().isNull()     # copied first, in any case
+    assert "Figure inserted into Test.powerpoint" in w.lbl_status.text()
+    assert w.ga.log[-1]["step"] == "insert_figure"
+
+    def not_open(app, png):
+        raise office.OfficeError("Word is not open. Open the document you want the figure in, then try again.")
+    monkeypatch.setattr(office, "insert", not_open)
+    actions["Word"].trigger()
+    assert "Word is not open" in msgs[-1][1]
+    assert not QApplication.clipboard().image().isNull()
+
+
 def test_figure_label_style_controls(ui):
     # user request: size, colour, bold per label; one font for the figure
     w, v, msgs, tmp = ui

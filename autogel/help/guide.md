@@ -150,6 +150,13 @@ Turn the analysed gel into a clean picture for your lab book, a talk or a paper.
   every name, size, text and arrow can still be changed. In PowerPoint: *Insert ▸ Pictures*,
   choose the .svg, then right-click ▸ *Convert to Shape*.
 
+- **Copy figure** puts the figure on the clipboard: paste it with Ctrl+V (⌘V on a Mac) into
+  Word, PowerPoint, Excel, OneNote or your electronic lab notebook.
+- **Insert into ▾** puts it straight into the open file: Word at the cursor, PowerPoint on a
+  new slide after the current one, Excel at the selected cell. If that does not work (the
+  program is not open, or your computer does not allow it), the figure is still on the
+  clipboard, so you can paste it yourself.
+
 Your texts, arrows and moved names are kept when you save the session.
 
 # Western blots and RNA gels
