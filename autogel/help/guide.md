@@ -222,6 +222,7 @@ Your texts, arrows and moved names are kept when you save the session.
 | Red dots on bright bands, red rows in Results | Those spots are overexposed (*saturated*): the amount is too low – take a shorter exposure if you need it |
 | Two ladder bands came out as one | They are probably overexposed and run into each other. Take a shorter exposure, or draw the two boxes yourself (**Draw**) |
 | You can draw on a layer such as *highlight* but nothing happens | Some layers only show things. autogel switches back to moving the view there; pick *lanes*, *bands* or *figure labels*, or use the Edit buttons in the panel |
+| The menus at the top (File, View, Layers…) look different from the panel | They belong to napari, the viewer autogel runs in, so autogel cannot change how they look. Everything you need for an analysis is in the autogel panel on the right |
 | The numbers changed while scrolling the panel | Not any more: the mouse wheel changes a field only after you clicked it |
 | autogel feels slow | Close other programs; very large pictures are reduced automatically. With background *none* (Expert), untick **split touching bands by peak fit** if it is still slow |
 
