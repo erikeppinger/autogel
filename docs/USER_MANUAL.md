@@ -224,6 +224,19 @@ back to the default at the next start. (As a plugin inside napari, napari manage
      as bands: the lane then starts below the glow. Ordinary wells keep the lane start at their
      brightest row (following them down ran into bands right under the well).
    - Lanes found automatically never overlap; where two would, both end halfway between them.
+   - **Well line** (layer *wells*, white, one line per gel): the wells' lower edge. Band
+     detection starts a few pixels below it (and at least 25 px below the lane top),
+     and Rf is measured from it. Drag it when it is wrong, e.g. in tall outlined wells whose
+     lower rim was found as grey bands. Automatic bands above the new line are removed
+     (logged as *Well line moved*); after moving it up, detect bands again. Undo takes it back.
+   - Where dark space lies above the gel and fills most of the top strip, the gel's top edge
+     is found from the gel's level along the whole lane, so the edge is not taken for the
+     wells. Where a clearly brighter gel ends above dark space, the lanes end at the gel's
+     lower edge (its bright rim was found as a band in every lane).
+   - Lanes from the bands take their edges from the lane's wider blobs; narrow pieces (a
+     faint band's tip, part of a well) no longer make a lane narrower than its bands.
+   - Helper layers (*highlight*, *sizes left*, *sizes right*) only show things: choosing a
+     drawing tool there switches back to moving the view, with a hint in the status line.
    - Very large images (over 25 megapixels, e.g. print-resolution figure scans) are analysed at
      reduced resolution to save memory; a note says so. Relative values are unaffected.
 
@@ -292,7 +305,7 @@ back to the default at the next start. (As a plugin inside napari, napari manage
     (0.2: 65 % and 95.8 %). It also knows how close a band sits to the wells or to the end of
     the lane, where most false bands are (wells, dye front, gel edge).
   - The model is a few kilobytes and adds no measurable time.
-- **AI second opinion** (button, both modes; optional extra):
+- **AI second opinion** (button, both modes; included by the installers):
   - GelGenie's band-recognition network (Aquilina et al., *Nature Communications* 2025,
     Apache-2.0) looks at the gel.
   - Bands it does **not** confirm are drawn in grey (`ai_support = False` in the table). Bands it
@@ -301,8 +314,9 @@ back to the default at the next start. (As a plugin inside napari, napari manage
   - On 43 gels the network never saw, keeping only confirmed bands raised precision from 49 %
     to 91 % (bands found 85 % → 79 %). The added bands raised the bands found to 90 %.
   - It runs on the normal CPU, about 1–2 s per gel.
-  - **Installation:** tick it in the installer (`install_windows.bat -WithAI`,
-    `install_mac.command --with-ai`) or `pip install autogel[ai]` (onnxruntime, about 17 MB).
+  - **Installation:** the installers include it (onnxruntime, about 17 MB; leave it out with
+    `install_windows.bat -WithoutAI` or `install_mac.command --without-ai`). With pip:
+    `pip install autogel[ai]`.
   - **Model:** the model (57 MB) is downloaded only when you first click the button and agree.
     It is stored in your `.autogel` folder and checked against its checksum.
   - **Privacy:** no image ever leaves your computer.
@@ -327,6 +341,11 @@ back to the default at the next start. (As a plugin inside napari, napari manage
   - shaded integration ranges
   - band numbers and sizes
   - saturated points
+- **Results table:** red rows are bands with overexposed (saturated) pixels – the red dots on
+  the picture; their amount is underestimated. A line under the table says so, and so does
+  each red row's tooltip.
+- **Mouse wheel:** over a number field or list in the panel it scrolls the panel; it changes
+  the field only after the field was clicked.
 
 ### 3.4 Marker / calibration
 1. Choose the **ladder**. The default is *NEB Quick-Load Purple 1 kb Plus (N0550)*.

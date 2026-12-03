@@ -112,6 +112,63 @@ replayable log.
 
 ## 6. Change log
 
+### 0.5.3.dev0 – 2026-12-03 – branch `develop`: a colleague's first test (example gel)
+A colleague tested 0.5.2 on an example gel (6 lanes, tall outlined wells, dark space above and
+below the gel, overexposed ladder) and wrote down what confused them. Point by point:
+
+- **Lane 3 narrower than its bands** (115 px; well and bands ~160 px). With *lanes from the
+  bands* a lane's edges were the median over all its blobs, and two narrow pieces (a faint band's
+  tip, part of the well) pulled them in. Now only blobs at least half the lane's median blob
+  width count. First tried: ≥ 60 % of the 75th percentile – it changed the lane count on
+  7_Thermo and cost 0.19 recall on Picture2; dropped.
+- **Without a drawn box, wrong lanes and the gel's top edge as the well row** (row 323; wells at
+  ~410–440). The dark space above the gel filled more than half of the top strip, so the median
+  of the strip was dark too and the gel's edge was not found. Now, when the top is evenly dark
+  over ≥ 40 % of the strip, the gel's level comes from the whole lane height and the wells are
+  looked for in a short window (8 % of the height) below the edge. Tried first: the 80th
+  percentile of the strip – it fired on dark ladder gels with bright bands (5_Thermo 1.0 → 0.69,
+  15_NEB, Gel_7); the whole-lane level and the short window fixed both. Example gel: 6 lanes,
+  well row 423, with or without a box.
+- **6 lanes typed in gave a wrong comb** (break test): spacing 356 px, twice the real one, with
+  two lanes in the dark margin beside the gel. Lanes from the bands scored higher (0.825 vs
+  0.817) but not by the 0.02 they need. Now a comb with a lane outside the gel's sides loses to
+  the lanes from the bands. Example gel: 5, 6 or automatic all give the lanes from the bands.
+- **Grey boxes at the gel's bottom edge** in every lane: the lanes ran to the picture's bottom
+  and the gel's bright lower rim was found as a band. Lanes now end at the gel's lower edge –
+  only where the gel is clearly brighter than the space below (20th percentile of the gel rows
+  > 3 × the median below). Without that condition, dark ladder gels lost their faint lowest
+  bands (5_Thermo, 7_Thermo).
+- **Grey boxes right under the wells:** the wells are tall outlined slots; their lower rim was
+  found as bands. Not solvable automatically without cutting bands right under ordinary wells,
+  so (user's request) the **well line** is now shown after *Detect lanes* (layer *wells*, white,
+  one line per gel) and can be dragged. Band detection starts 4 px below it (and as before ≥ 25
+  px below the lane top); moving it removes automatic bands above it (`set_well`, logged, undoable).
+  Rf is measured from it, as before from the detected well edge.
+- **Red dots on bright bands / red rows in Results:** both are overexposed pixels. The picture
+  warning now names the red dots; red rows get a tooltip, and a line under the table explains
+  them when there are any. The Bands step says what the box colours mean.
+- **Scrolling the panel changed numbers:** the mouse wheel went to whichever spin box or list was
+  under the pointer. Now a field takes the wheel only after it was clicked; otherwise the panel
+  scrolls.
+- **Ladder bands 3 and 4 not separated:** they are overexposed and smile strongly; in the middle
+  they run into one another, at the edges they are apart. No detection change – explained in the
+  guide (shorter exposure, or draw the two boxes).
+- **Circles drawn on *highlight* went nowhere:** helper layers (*highlight*, *sizes left/right*)
+  now switch back to moving the view when a drawing tool is picked, with a hint which layer to
+  use. (napari 0.10's `locked` only blocks deleting, and it switches `editable` back on itself.)
+- **Layers menu box small:** that is napari's own menu; left as is.
+- **AI second opinion by default** (user: installing it with pip after the download is a
+  hurdle): the installers now include onnxruntime (~17 MB); `--without-ai` / `-WithoutAI` leave
+  it out, `--with-ai` / `-WithAI` are still accepted. The model (57 MB) is still downloaded only
+  on first use, after asking. The installer CI checks onnxruntime on Windows now too.
+
+Benchmark (recall / precision), 0.5.2 → now: ladder gels 0.924 / 0.871 → 0.923 / 0.874; nathan
+0.837 / 0.496 → 0.842 / 0.532; external 0.830 / 0.377 → 0.826 / 0.406. (The first try of the
+changes above cost 5 points recall on the ladder gels; each was then switched off in turn on the
+7 gels that got worse, and fixed as described.)
+New GUI tests: well line shown, dragged, kept by the next detection and undone; the wheel leaves
+an unclicked field alone; helper layers refuse drawing tools; red rows explained.
+
 ### 0.5.2 – 2026-12-01 – release: `develop` moved to `main`
 User decision: release the work since 0.5.1 (0.5.2.dev0 – dev3 below). What changed for users:
 - **Calmer panel:** the steps fold; a finished step shows a green ✓ and a one-line summary, the

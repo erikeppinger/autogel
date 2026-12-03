@@ -1311,3 +1311,96 @@ def test_step_badges_and_no_automatic_folding(ui):
     ready(w)
     assert sec["lanes"].badge.text() == "✓" and sec["lanes"].lbl_summary.text().startswith("10 lanes")
     assert sec["lanes"].expanded and sec["bands"].expanded          # finished steps stay open
+
+
+def test_well_line_shown_and_movable(ui):
+    """After 'Detect lanes' the wells' lower edge is a line that can be dragged; bands start
+    below it and migration is measured from it. Undo takes it back."""
+    w, v, msgs, _ = ui
+    from qtpy.QtWidgets import QPushButton
+    btns = {b.text(): b for b in w.findChildren(QPushButton)}
+    w.sp_lanes.setValue(10)
+    btns["Detect lanes"].click()
+    pump(0.5)
+    assert "wells" in v.layers
+    wl = v.layers["wells"]
+    assert len(wl.data) == 1
+    names = [l.name for l in v.layers]
+    assert names.index("wells") < names.index("lanes")         # under the lanes: never in the way
+    assert v.layers.selection.active is not wl                   # did not steal the active layer
+    y_old = float(np.mean(wl.data[0][:, 0]))
+    assert abs(y_old - w.ga.lanes[3].origin) < 1
+    btns["Detect bands (all lanes)"].click()
+    pump(0.5)
+    n_before = len(w.ga.bands)
+    first = min(b.y for b in w.ga.bands if b.lane == 3)
+    # drag the line just below the sample lanes' upper band, as a user would
+    line = np.asarray(wl.data[0], float).copy()
+    line[:, 0] = first + 8
+    wl.data = [line]
+    pump(1.0)
+    assert all(abs(l.origin - (first + 8)) < 0.5 for l in w.ga.lanes)
+    assert not [b for b in w.ga.bands if b.source == "auto" and b.y < first + 8]
+    assert len(w.ga.bands) < n_before
+    assert any(e["step"] == "set_well" for e in w.ga.log)
+    assert "Well line moved" in w.lbl_status.text()
+    assert abs(float(np.mean(v.layers["wells"].data[0][:, 0])) - (first + 8)) < 0.5
+    # detecting bands again keeps to the new line
+    btns["Detect bands (all lanes)"].click()
+    pump(0.5)
+    assert min(b.y for b in w.ga.bands) >= first + 8
+    w.btn_undo.click()           # the second detection found the same bands: one step back
+    pump(0.5)
+    assert len(w.ga.bands) == n_before
+    assert abs(float(np.mean(v.layers["wells"].data[0][:, 0])) - y_old) < 0.5
+
+
+def test_wheel_does_not_change_fields_while_scrolling(ui):
+    """Scrolling the panel over a number field leaves it alone until the field is clicked."""
+    w, v, msgs, _ = ui
+    from qtpy.QtCore import QPoint, QPointF, Qt
+    from qtpy.QtGui import QWheelEvent
+    from qtpy.QtWidgets import QApplication
+    sp = w.sp_lanes
+    before = sp.value()
+
+    def wheel():
+        ev = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(0, 0), QPoint(0, -120),
+                         Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                         Qt.ScrollPhase.NoScrollPhase, False)
+        QApplication.sendEvent(sp, ev)
+        pump(0.1)
+    sp.clearFocus()
+    wheel()
+    assert sp.value() == before
+    sp.setFocus()
+    if sp.hasFocus():                    # hidden test window: focus may not be granted
+        wheel()
+        assert sp.value() != before
+
+
+def test_helper_layers_offer_no_drawing_but_still_show(ui):
+    """'highlight' and the size label layers only show things: picking a drawing tool there goes
+    back to moving the view with a plain hint, and autogel still draws the highlight."""
+    w, v, msgs, _ = ui
+    ready(w)
+    for name in ("highlight", "sizes left", "sizes right"):
+        v.layers[name].mode = "add_rectangle" if name == "highlight" else "add"
+        pump(0.1)
+        assert str(v.layers[name].mode) == "pan_zoom"
+    assert "only shows things" in w.lbl_status.text()
+    w._highlight(2, 0)
+    assert len(v.layers["highlight"].data) >= 1
+
+
+def test_red_rows_are_explained(ui):
+    """Overexposed bands are red in Results with a tooltip, and a line under the table says why."""
+    w, v, msgs, _ = ui
+    ready(w)
+    w.df.loc[0, "saturated"] = True
+    w._fill_table()
+    assert w.lbl_table_legend.isVisibleTo(w)
+    assert "overexposed" in w.table.item(0, 0).toolTip().lower()
+    w.df["saturated"] = False
+    w._fill_table()
+    assert not w.lbl_table_legend.isVisibleTo(w)

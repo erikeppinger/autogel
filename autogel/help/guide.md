@@ -40,8 +40,10 @@ The better the picture, the better the numbers.
 - **Use the original file from the imaging device** (usually a .tif file). Pictures saved as
   .jpg or .png, and screenshots, have lost detail and often have their brightness changed.
 - **Avoid overexposed bands.** If a band is pure white in the middle, its amount is too low in
-  the results. autogel marks such bands as *saturated*. Take a shorter exposure if you want to
-  measure them.
+  the results. autogel marks the overexposed spots with **red dots** on the picture, and such
+  bands are marked *saturated* and shown **red in Results**. Take a shorter exposure if you want to measure them. Two
+  overexposed bands close together can also run into one another, so autogel cannot tell
+  them apart.
 - **Include the wells** (the pockets at the top) in the picture.
 - autogel reads what the imaging device saved in the file (for example the exposure time) and
   puts it in the report. It warns you when a picture was converted and has lost detail.
@@ -87,10 +89,16 @@ bands in the dark) can be combined with **Add image…**.
 
 Changes take effect half a second after you stop.
 
+**The white line under the wells** shows where autogel thinks the wells end: bands are looked
+for below it, and positions are measured from it. If it sits in the wrong place (for example
+in the middle of tall wells), drag it up or down. Bands above it disappear; if you moved it up,
+click **Detect bands (all lanes)** again.
+
 # Step 3: Bands
 
 - Click **Detect bands (all lanes)**.
-- Each band gets a box. Grey boxes are bands autogel is unsure about – have a look at them.
+- Each band gets a box. **Yellow**: a band. **Grey**: autogel is unsure about it – have a look.
+  **Green**: suggested by the AI. **Pink**: drawn by you.
 - **Next band to check ▸** takes you to each grey box in turn (the most doubtful first), then
   to the AI's suggestions. Keep the box, move it, or press Delete, then click again.
 - **AI second opinion** lets a trained helper check the bands and suggest ones that were
@@ -203,7 +211,7 @@ Your texts, arrows and moved names are kept when you save the session.
 | Lanes run sideways | Click **Rotate 90°** |
 | Too many or too few lanes | Type the right **number of lanes** and click **Detect lanes** again, or correct the boxes by hand |
 | Lanes have the wrong width or place | **Move / resize** under **Detect lanes**, then drag the box or its edges |
-| Tray edges or wells marked as bands | Click **Mark the gel area…** and drag a box around the gel only |
+| Tray edges or wells marked as bands | Drag the **white line under the wells** below the wells, or click **Mark the gel area…** and drag a box around the gel only |
 | Wells marked as bands after ticking *dark bands (Coomassie)* | Untick it: it is meant for gels whose bands are darker than the gel. To only see the picture reversed, use **show reversed** |
 | Spots or dust found as bands | Select them (**Move / resize**) and click **Delete selected**, or in Expert mode raise **min. height vs. gel** to ignore weak bands |
 | A faint band is missing | **Draw** in step 3 and drag a box around it, or try **AI second opinion** |
@@ -211,7 +219,10 @@ Your texts, arrows and moved names are kept when you save the session.
 | Many grey boxes | Click **Next band to check ▸** and go through them one by one |
 | Gels in a batch have different layouts | Use **Make sample sheet…** and **Batch with sample sheet…** |
 | Sizes look wrong | Check the chosen ladder and marker lanes; read the message after **Calibrate & quantify** |
-| A band is marked *saturated* | Its amount is too low – take a shorter exposure if you need it |
+| Red dots on bright bands, red rows in Results | Those spots are overexposed (*saturated*): the amount is too low – take a shorter exposure if you need it |
+| Two ladder bands came out as one | They are probably overexposed and run into each other. Take a shorter exposure, or draw the two boxes yourself (**Draw**) |
+| You can draw on a layer such as *highlight* but nothing happens | Some layers only show things. autogel switches back to moving the view there; pick *lanes*, *bands* or *figure labels*, or use the Edit buttons in the panel |
+| The numbers changed while scrolling the panel | Not any more: the mouse wheel changes a field only after you clicked it |
 | autogel feels slow | Close other programs; very large pictures are reduced automatically. With background *none* (Expert), untick **split touching bands by peak fit** if it is still slow |
 
 # More help

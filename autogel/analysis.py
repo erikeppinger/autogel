@@ -31,6 +31,9 @@ SHOULDER_MIN_SHARE = 0.2
 # curved lanes: a traced bend is applied only above this fraction of the lane width
 BEND_MIN_FRAC = 0.15
 WELL_END_MAX = 0.1             # saturated (glowing) wells: lane starts below them, at most this far down
+LANE_EDGE_MIN_FRAC = 0.5       # lane edges only from blobs at least this share of the lane's median blob width
+LANE_END_AT_GEL = True         # lanes end at the gel's lower edge when dark space is below it
+WELL_CLEAR_PX = 4              # band detection starts this far below the well's lower edge
 WELL_PREFER_SATURATED = True   # topmost peak not saturated, a lower one saturated in most lanes: that is the well row
 SHOULDER_D2_SNR = 6.0
 
@@ -343,6 +346,17 @@ def _band_blobs(bandimg: np.ndarray, data: np.ndarray) -> list[tuple[float, floa
     return out
 
 
+def _lane_edges(L: dict) -> tuple[float, float]:
+    """(centre, width) of a lane from its blobs' edges. Narrow pieces (a faint band's tip, a
+    fragment of a well) are left out: they made a lane much narrower than its bands (example gel:
+    lane 3 came out 120 px wide, its bands and well were 160 px)."""
+    x0, x1 = np.asarray(L["x0"], float), np.asarray(L["x1"], float)
+    w = x1 - x0
+    keep = w >= LANE_EDGE_MIN_FRAC * float(np.median(w))
+    a, b = float(np.median(x0[keep])), float(np.median(x1[keep]))
+    return (a + b) / 2, b - a
+
+
 def _lanes_from_blobs(bl: list, n: int | None = None) -> list[tuple[float, float]]:
     """Lanes (centre, width) from blobs that line up: a blob joins the lane it overlaps by at
     least half its (or the lane's) width. Empty lanes are filled where a gap is a multiple of the
@@ -368,8 +382,7 @@ def _lanes_from_blobs(bl: list, n: int | None = None) -> list[tuple[float, float
     lanes = [L for L in lanes if L["n"] >= 2] or lanes
     ms = float(np.median([L["s"] for L in lanes]))
     lanes = [L for L in lanes if L["s"] >= BLOB_MIN_SUPPORT * ms]
-    res = sorted((float(np.median(L["x0"]) + np.median(L["x1"])) / 2,
-                   float(np.median(L["x1"]) - np.median(L["x0"])), L["s"]) for L in lanes)
+    res = sorted(_lane_edges(L) + (L["s"],) for L in lanes)
     if len(res) >= 3:
         sp = float(np.median(np.diff([r[0] for r in res])))
         w0 = float(np.median([r[1] for r in res]))
@@ -607,7 +620,11 @@ class GelAnalysis:
                         own = 0.8 * float(np.median(np.diff(sorted(x for x, _ in from_bands))))
                         if sum(w_ < BLOB_NARROW_FRAC * own for _, w_ in from_bands) > len(from_bands) / 2:
                             from_bands = []
-                    if from_bands and (self.params.lane_method == "bands" or
+                    # a comb with lanes beyond the gel's sides is wrong (example gel with 6 lanes
+                    # typed in: double spacing, two lanes in the dark margin)
+                    e0, e1 = _extent(a[ra:rb, ca:cb].mean(0))
+                    comb_off = any(p < e0 or p > e1 for p in peaks)
+                    if from_bands and (self.params.lane_method == "bands" or comb_off or
                                        _lane_fit_score(from_bands, bl) > _lane_fit_score(cand, bl) + 0.02):
                         cand, how = from_bands, "from the bands"
                 cand = _no_overlap(cand)
@@ -617,6 +634,15 @@ class GelAnalysis:
                 well, bottom = ra + well, ra + bottom
                 y0 = max(float(ra), well - 10)
                 y1 = float(rb - 1 - (int(H * .005) if t == len(tiers) - 1 and rb == H else 2))
+                # dark space below the gel: the lanes end at the gel's lower edge, whose bright
+                # rim was found as a (grey) band in every lane (example gel). Only below a gel
+                # clearly brighter than that space: on dark gels the 'edge' is where the bands
+                # stop, and faint bands below it were lost (benchmark).
+                rows = a[ra:rb, ca:cb].mean(1)
+                g1 = _extent(rows)[1]
+                if (LANE_END_AT_GEL and 0 < g1 < rb - ra
+                        and np.percentile(rows[:g1], 20) > 3 * np.median(rows[g1:]) + 1e-9):
+                    y1 = min(y1, float(ra + g1))
                 prefix = chr(65 + t * len(columns) + col) if n_gels > 1 else ""
                 lanes += [Lane(x=float(ca + x), width=float(w), y0=y0, y1=y1, name=f"{prefix}{i + 1}",
                                tier=t, column=col, well_bottom=float(max(bottom, y0 + 10)))
@@ -799,11 +825,22 @@ class GelAnalysis:
         cols = [head[:, max(0, int(p - width / 2)): int(p + width / 2) + 1].mean(1) for p in peaks]
         prof = ndimage.gaussian_filter1d(np.median(cols, axis=0) if cols else head.mean(1), 2)
         lo, mid = float(prof[: max(3, int(H * .01))].mean()), float(np.median(prof))
-        g0 = 0
+        g0, near = 0, False
         if lo < 0.3 * mid:                           # dark space above the gel (lab gel: 6 %)
             rise = int(np.argmax(prof > lo + 0.5 * (mid - lo)))
             g0 = rise + int(0.015 * H)
-        top = a[g0: g0 + max(5, int(H * .2))]
+        else:
+            # dark space filling more than half of the strip makes the median dark too (example
+            # gel: the gel's top edge was taken for the wells). The gel's level then comes from
+            # the whole lane height; on dark gels with bright bands it stays low (benchmark).
+            full = [a[:, max(0, int(p - width / 2)): int(p + width / 2) + 1].mean(1) for p in peaks]
+            hi = float(np.median(np.median(full, axis=0) if full else a.mean(1)))
+            rise = int(np.argmax(prof > lo + 0.5 * (hi - lo)))
+            if (lo < 0.3 * hi and rise >= 0.4 * len(prof)
+                    and prof[: rise - int(0.01 * H)].max() < lo + 0.3 * (hi - lo)):
+                g0 = rise + int(0.015 * H)
+                near = True                          # wells sit just below that edge, not further
+        top = a[g0: g0 + max(5, int(H * (.08 if near else .2)))]
         per_lane = [top[:, max(0, int(p - width / 2)): int(p + width / 2) + 1].mean(1) for p in peaks]
         rowp = np.median(per_lane, axis=0) if per_lane else top.mean(1)
         rowp = ndimage.gaussian_filter1d(rowp, 2)
@@ -1142,6 +1179,36 @@ class GelAnalysis:
                                           + ([round(l.dx(l.y1) - l.dx(l.y0), 1)] if l.bend else []) for l in lanes]},
                   f"{old} -> {len(lanes)} lanes, {len(new_bands)} bands kept")
 
+    def wells(self) -> list[tuple[int, int, float, float, float]]:
+        """One well line per gel: (tier, column, row of the well's lower edge, x from, x to)."""
+        groups: dict[tuple[int, int], list[Lane]] = {}
+        for l in self.lanes:
+            groups.setdefault((l.tier, l.column), []).append(l)
+        return [(t, c, float(np.median([l.origin for l in ls])),
+                 float(min(l.x0 for l in ls)), float(max(l.x1 for l in ls)))
+                for (t, c), ls in sorted(groups.items())]
+
+    def set_well(self, tier: int, column: int, y: float, reason: str = "user"):
+        """The well's lower edge of one gel, set by the user: where migration is measured from
+        and where bands start. Lanes reach up to just above it; automatic bands above it go."""
+        mine = [l for l in self.lanes if (l.tier, l.column) == (tier, column)]
+        if not mine:
+            return
+        # dragged off the gel: kept inside, above the lanes' ends
+        y = float(min(max(float(y), 0.0), min(l.y1 for l in mine) - 10))
+        for l in mine:
+            l.well_bottom = y
+            l.y0 = max(0.0, min(l.y0, y - 10))
+        keep = [b for b in self.bands
+                if b.source not in ("auto", "ladder") or (self.lanes[b.lane].tier, self.lanes[b.lane].column)
+                != (tier, column) or b.y >= y + WELL_CLEAR_PX]
+        gone = len(self.bands) - len(keep)
+        self.bands = keep
+        self._profiles = {}
+        self._log("set_well", {"tier": tier, "column": column, "y": round(y, 1), "reason": reason},
+                  f"well edge at row {y:.0f} for {len(mine)} lanes" + (f", {gone} band(s) above it removed"
+                                                                     if gone else ""))
+
     def set_annotations(self, items: list[dict], reason: str = "user"):
         """Texts and arrows the user put on the picture (for the figure). Logged like any edit."""
         items = clean_annotations(items)
@@ -1240,7 +1307,10 @@ class GelAnalysis:
             y = pr["y"]
             sm = ndimage.gaussian_filter1d(corr, self.params.smooth_sigma)
             noise = 1.4826 * np.median(np.abs(np.diff(corr))) / np.sqrt(2) + 1e-9
-            valid = y >= self.lanes[i].y0 + 10 + self.params.skip_well_px
+            # below the well: a few rows under its lower edge, at least skip_well_px under the lane
+            # top (tall outlined wells, example gel: their lower rim was found as bands)
+            ln = self.lanes[i]
+            valid = y >= max(ln.y0 + 10 + self.params.skip_well_px, ln.origin + WELL_CLEAR_PX)
             if not valid.any():
                 continue
             thr = max(self.params.min_snr * noise, self.params.min_rel_height * sm[valid].max())

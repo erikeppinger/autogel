@@ -1089,3 +1089,27 @@ def test_new_log_steps_read_as_plain_sentences():
     assert describe({"step": "undo"}) == "Undo: the last change was taken back"
     msg = "Lane graph inserted into Notes.docx at the cursor."
     assert describe({"step": "insert_lane_graph", "params": {"app": "word", "lanes": [2]}, "result": msg}) == msg
+
+
+def test_set_well_moves_the_start_and_stays_inside_the_gel(tmp_path):
+    """The well line: bands start below it, Rf is measured from it; dragged off the gel it stays
+    above the lanes' ends; a second detection keeps to it."""
+    from autogel.report import describe
+    lad, _ = ladder(sizes=[10000, 3000, 1000, 500])
+    lanes = {0: lad, 1: [(y_for_size(2500), 6000, 5), (y_for_size(800), 3000, 5)]}
+    ga = GelAnalysis(make_gel(str(tmp_path / "g.tif"), lanes=lanes, n_lanes=2), Params(n_lanes=2))
+    ga.detect_lanes()
+    ga.detect_bands()
+    upper = min(b.y for b in ga.bands if b.lane == 1)
+    ga.set_well(0, 0, upper + 6)
+    assert all(l.origin == upper + 6 for l in ga.lanes)
+    assert all(b.y >= upper + 6 for b in ga.bands if b.source == "auto")
+    ga.detect_bands()
+    assert min(b.y for b in ga.bands) >= upper + 6
+    moved = [e for e in ga.log if e["step"] == "set_well"]
+    assert moved and describe(moved[0]).startswith("Well line moved")
+    ga.set_well(0, 0, 1e9)                                # dragged far below the picture
+    assert all(l.origin <= l.y1 - 10 for l in ga.lanes)
+    ga.set_well(0, 0, -50)
+    assert all(l.origin == 0 for l in ga.lanes)
+    ga.set_well(5, 5, 100)                                # no such gel: nothing happens

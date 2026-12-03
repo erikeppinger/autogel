@@ -66,6 +66,8 @@ def describe(e: dict) -> str:
         return f"Bands edited ({p.get('reason', '')}): {r}"
     if s == "ai_review":
         return f"AI second opinion ({p.get('model', '')}): {r}"
+    if s == "set_well":
+        return f"Well line moved ({p.get('reason', '')}): {r}"
     if s == "set_crop":
         return f"Analysed region ({p.get('reason', '')}): {r}"
     if s == "set_channel":

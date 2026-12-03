@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 from qtpy.QtCore import QEvent, QObject, QSettings, Qt, QTimer
 from qtpy.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -62,6 +63,7 @@ PALETTES = {
 DEFAULT_PALETTE = "colour-blind safe (Okabe-Ito)"
 MASS_MODELS = {"size-dependent": "size", "one slope through origin": "linear"}
 AI_BAND = "#009E73"        # bands added by the AI second opinion (Okabe-Ito bluish green)
+WELL_LINE = "#FFFFFF"      # the wells' lower edge (white: red/orange already mean overexposed)
 DOUBT_BAND = "#999999"     # doubtful bands: unlikely (band checker) or not confirmed by the AI
 DOUBT_PROBABILITY = 0.1
 NORM_METHODS = {"none": "none", "loading-control band": "loading_control", "total lane signal": "total_lane"}
@@ -501,7 +503,7 @@ class AutogelWidget(QWidget):
         b.clicked.connect(self.detect_bands)
         f.addRow(b)
         b = QPushButton("AI second opinion")
-        b.setToolTip("GelGenie's band-recognition network (optional extra): bands it does not confirm turn grey, "
+        b.setToolTip("GelGenie's band-recognition network, on your computer: bands it does not confirm turn grey, "
                      "bands it sees where autogel has none are added (green). Check and correct them as usual.")
         b.clicked.connect(self.ai_second_opinion)
         f.addRow(b)
@@ -517,8 +519,10 @@ class AutogelWidget(QWidget):
         b.clicked.connect(self._redetect_selected)
         f.addRow(b)
         self._expert_items.append((f, b))
-        hint = QLabel("A band's box height is the part that is measured. Your changes take "
-                      "effect at once and are logged.")
+        hint = QLabel("Box colours: yellow = band found, grey = autogel is unsure (check it with "
+                      "'Next band to check'), green = suggested by the AI, pink = drawn by you. "
+                      "A box's height is the part that is measured. The white line under the wells "
+                      "is where the lanes start: drag it if it is wrong.")
         hint.setWordWrap(True)
         hint.setStyleSheet("color: gray")
         f.addRow(hint)
@@ -692,6 +696,14 @@ class AutogelWidget(QWidget):
         self.table = QTableWidget()
         self.table.setMinimumHeight(220)
         f.addWidget(self.table)
+        # the colleague's test: 'some rows are red, some white - why?'
+        self.lbl_table_legend = QLabel("Red rows: the band has overexposed pixels (the red dots on the "
+                                       "picture), so its amount is too low. Take a shorter exposure "
+                                       "if the amount matters.")
+        self.lbl_table_legend.setWordWrap(True)
+        self.lbl_table_legend.setStyleSheet("color: gray")
+        self.lbl_table_legend.setVisible(False)
+        f.addWidget(self.lbl_table_legend)
         row = QHBoxLayout()
         b = QPushButton("Export…")
         b.clicked.connect(self.export)
@@ -863,6 +875,13 @@ class AutogelWidget(QWidget):
         sc.setWidgetResizable(True)
         sc.setWidget(inner)
         self._scroll = sc
+        # scrolling the panel must not change numbers: the wheel changes a field only after it
+        # was clicked (colleague's test: values changed while scrolling past them)
+        self._wheel_guard = _WheelGuard(self)
+        from qtpy.QtWidgets import QAbstractSlider, QAbstractSpinBox
+        for fld in inner.findChildren((QAbstractSpinBox, QComboBox, QAbstractSlider)):
+            fld.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            fld.installEventFilter(self._wheel_guard)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(sc)
@@ -1146,6 +1165,7 @@ class AutogelWidget(QWidget):
         if name in self.viewer.layers:
             return self.viewer.layers[name]
         was, self._updating = self._updating, True
+        prev = self.viewer.layers.selection.active
         try:
             if name == "saturated":
                 layer = self.viewer.add_image(self.ga.gel.raw_max.astype(np.float32), name="saturated",
@@ -1155,6 +1175,17 @@ class AutogelWidget(QWidget):
                 layer = self.viewer.add_shapes(name="analysed region", shape_type="rectangle",
                                                edge_color="#999999", face_color="transparent", edge_width=3)
                 layer.events.data.connect(lambda e: self._schedule("crop", e))
+            elif name == "wells":
+                # the wells' lower edge, one line per gel: drag it up or down when autogel got it wrong
+                layer = self.viewer.add_shapes(name="wells", shape_type="line", edge_color=WELL_LINE,
+                                               edge_width=4)
+                layer.events.data.connect(lambda e: self._schedule("wells", e))
+                # under the lanes, and the layer the user worked on stays the active one
+                ls = self.viewer.layers
+                if "lanes" in ls:
+                    ls.move(ls.index(layer), ls.index("lanes"))
+                if prev is not None and prev in ls:
+                    ls.selection.active = prev
             elif name == "gel splits":
                 layer = self.viewer.add_shapes(name="gel splits", shape_type="line", edge_color="#009E73",
                                                edge_width=4)
@@ -1229,7 +1260,7 @@ class AutogelWidget(QWidget):
             self.chk_invert.setChecked(bool(ga.gel.orientation.get("invert")))
             self.chk_invert.blockSignals(False)
             self.sp_angle.setValue(ga.gel.orientation.get("angle", 0.0))
-            for name in ("gel", "saturated", "highlight", "analysed region", "gel splits", "lanes", "bands",
+            for name in ("gel", "saturated", "highlight", "analysed region", "gel splits", "wells", "lanes", "bands",
                          "sizes left", "sizes right", "figure arrows", "figure labels"):
                 if name in self.viewer.layers:
                     self.viewer.layers.remove(name)
@@ -1262,6 +1293,12 @@ class AutogelWidget(QWidget):
                 self._ensure_layer("gel splits")
             if ga.annotations:                        # a session with a figure
                 self._ensure_layer("figure labels")
+            # helper layers only show things: no drawing tools there (colleague's test: circles
+            # drawn on 'highlight' went nowhere)
+            for name in ("highlight", "sizes left", "sizes right"):
+                hl_ = self.viewer.layers[name]
+                hl_.locked = True                     # cannot be deleted by accident
+                hl_.events.mode.connect(lambda e, _l=hl_: self._helper_layer_mode(_l))
             self.viewer.layers.selection.active = bands
             lanes.events.data.connect(lambda e: self._schedule("lanes", e))
             bands.events.data.connect(lambda e: self._schedule("bands", e))
@@ -2094,6 +2131,21 @@ class AutogelWidget(QWidget):
                     self.ga.detect_lanes()
                     self.ga.detect_bands()
                 lanes_changed = True
+        if "wells" in pending and "wells" in self.viewer.layers and not lanes_changed:
+            data = self.viewer.layers["wells"].data
+            gels = self.ga.wells()
+            if len(data) == len(gels):                 # a deleted line is put back by the redraw
+                for ln, (t, c, y, _, _) in zip(data, gels):
+                    new = float(np.mean(np.asarray(ln)[:, 0]))
+                    if abs(new - y) >= 1:
+                        self.ga.set_well(t, c, new, reason="well line moved in viewer")
+                        lanes_changed = True
+                if lanes_changed:
+                    self._after_edit_msg = ("Well line moved: migration is measured from it and bands "
+                                            "start below it. Moved it up? Click 'Detect bands (all lanes)' to look "
+                                            "for bands in the space below it again.")
+            else:
+                lanes_changed = True
         if "bands" in pending and not lanes_changed:
             old = {(b.lane, round(b.y0), round(b.y1)): b for b in self.ga.bands}
             bands, orphan = [], 0
@@ -2168,6 +2220,12 @@ class AutogelWidget(QWidget):
                 h = float(np.median([l.y1 - l.y0 for l in ga.lanes]))
                 lanes.text = {"string": "{name}", "anchor": "center", "color": col["lane_text"],
                               "size": 8, "translation": [-(h / 2 + 25), 0]}
+            if ga.lanes or "wells" in self.viewer.layers:
+                wl = self._ensure_layer("wells")
+                wl.data = []
+                lines = [np.array([[y, a], [y, b]], float) for _, _, y, a, b in ga.wells()]
+                if lines:
+                    wl.add_lines(lines, edge_color=WELL_LINE, edge_width=4)
             H, W = ga.data.shape
             y0, y1, x0, x1 = ga.region()
             if (y0, y1, x0, x1) != (0, H, 0, W) or "analysed region" in self.viewer.layers:
@@ -2347,6 +2405,14 @@ class AutogelWidget(QWidget):
     def _profile_hover(self, band: int | None):
         lane = self.profile.lane if self.ga and self.ga.lanes else None
         self._highlight(lane, band)
+
+    def _helper_layer_mode(self, layer):
+        """A drawing tool picked on a layer that only shows things: back to moving the view."""
+        if str(layer.mode) not in ("pan_zoom", "Mode.PAN_ZOOM", "transform"):
+            layer.mode = "pan_zoom"
+            self.lbl_status.setText(f"▸ The layer '{layer.name}' only shows things; nothing can be drawn "
+                                    "there. To change lanes, bands or the figure, pick the layer 'lanes', "
+                                    "'bands' or 'figure labels' (or use the Edit buttons in the panel).")
 
     def _highlight(self, lane: int | None, band: int | None):
         """Outline the current lane (and hovered band) in the image; never touches edits."""
@@ -2610,8 +2676,10 @@ class AutogelWidget(QWidget):
         from . import ai
         ok, why = ai.available()
         if not ok and "not installed" in why:
-            QMessageBox.information(self, "autogel", "The AI second opinion is an optional extra.\n\n"
-                                    "Install it with:  pip install autogel[ai]\n(onnxruntime, about 17 MB)")
+            QMessageBox.information(self, "autogel", "The AI second opinion is not installed here.\n\n"
+                                    "Run the autogel installer again (install_windows.bat or "
+                                    "install_mac.command): it now includes it. Or, with pip:\n"
+                                    "pip install autogel[ai]   (onnxruntime, about 17 MB)")
             return
         if not ok:
             m = ai.MODEL
@@ -2699,8 +2767,11 @@ class AutogelWidget(QWidget):
                 it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 if row.get("saturated"):
                     it.setForeground(Qt.GlobalColor.red)
+                    it.setToolTip("Overexposed: some pixels of this band are at the camera's maximum "
+                                  "(red dots on the picture), so the amount is underestimated.")
                 self.table.setItem(r, c, it)
         self.table.resizeColumnsToContents()
+        self.lbl_table_legend.setVisible(bool("saturated" in df and df["saturated"].astype(bool).any()))
 
     # ------------------------------------------------------------ output
     def export(self):
@@ -2865,6 +2936,18 @@ def clear_layout() -> None:
     s = QSettings("autogel", "autogel")
     for k in LAYOUT_KEYS:
         s.remove(k)
+
+
+class _WheelGuard(QObject):
+    """Wheel over a field that has not been clicked: scroll the panel instead of changing it."""
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Type.Wheel and not obj.hasFocus():
+            parent = obj.parentWidget()
+            if parent is not None:
+                QApplication.sendEvent(parent, ev)
+            return True
+        return False
 
 
 class _LayoutSaver(QObject):

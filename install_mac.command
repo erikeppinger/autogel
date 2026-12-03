@@ -9,7 +9,8 @@
 # No administrator rights, git or command-line knowledge needed.
 #
 # Options (for IT / testing):  --prefix <folder>   --no-launcher   --yes (no questions, no pause)
-#                              --with-ai (also the optional AI second opinion, onnxruntime ~17 MB)
+#                              --without-ai (leave out the AI second opinion, onnxruntime ~17 MB;
+#                              it is installed by default)
 set -u
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
@@ -17,13 +18,14 @@ PREFIX="$HOME/Library/Application Support/autogel"
 APPDIR="$HOME/Applications"
 LAUNCHER=1
 YES=0
-EXTRAS="gui"
+EXTRAS="gui,ai"
 while [ $# -gt 0 ]; do
     case "$1" in
         --prefix) PREFIX="$2"; shift ;;
         --no-launcher) LAUNCHER=0 ;;
         --yes) YES=1 ;;
-        --with-ai) EXTRAS="gui,ai" ;;
+        --with-ai) EXTRAS="gui,ai" ;;           # default since 0.5.3, kept for old scripts
+        --without-ai) EXTRAS="gui" ;;
         *) echo "unknown option: $1"; exit 2 ;;
     esac
     shift

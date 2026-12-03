@@ -32,7 +32,7 @@ jobs:
         run: test -x install_mac.command
       - name: Run installer
         timeout-minutes: 15
-        run: ./install_mac.command --yes --with-ai --prefix "$RUNNER_TEMP/ag"
+        run: ./install_mac.command --yes --prefix "$RUNNER_TEMP/ag"
       - name: App launcher (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -74,7 +74,10 @@ jobs:
           python-version: "3.12"
       - name: Run installer
         shell: cmd
-        run: echo.| install_windows.bat -InstallDir "%RUNNER_TEMP%\ag" -NoShortcut -Yes -WithAI
+        run: echo.| install_windows.bat -InstallDir "%RUNNER_TEMP%\ag" -NoShortcut -Yes
       - name: Installed program works
         shell: cmd
         run: '"%RUNNER_TEMP%\ag\venv\Scripts\autogel.exe" ladders NEB'
+      - name: AI second opinion installed by default
+        shell: cmd
+        run: '"%RUNNER_TEMP%\ag\venv\Scripts\python.exe" -c "import onnxruntime, autogel.ai as ai; print(''AI extra'', onnxruntime.__version__, ai.available())"'

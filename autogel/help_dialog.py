@@ -144,12 +144,14 @@ TOUR = [
     ("2  Lanes",
      "Type the **number of lanes** (including ladder lanes) and click **Detect lanes**. "
      "Each lane gets a box.\n\nTo correct a lane: **Move / resize**, then drag the box in the "
-     "picture; **Draw** adds a lane; **Delete selected** removes it.\n\nThe picture shows the tray too? "
+     "picture; **Draw** adds a lane; **Delete selected** removes it.\n\nThe **white line under the "
+     "wells** is where the lanes start: drag it if it is wrong.\n\nThe picture shows the tray too? "
      "**Mark the gel area…** and drag a box around the gel.", "grp_lanes"),
     ("3  Bands",
      "Click **Detect bands (all lanes)**. Grey boxes are bands autogel is unsure about; "
      "**Next band to check** takes you to them one by one. **AI second opinion** double-checks "
-     "the bands on your computer.\n\nCorrect bands with the same three buttons as lanes.\n\n"
+     "the bands on your computer.\n\nRed dots mark overexposed spots; their bands are red in "
+     "Results.\n\nCorrect bands with the same three buttons as lanes.\n\n"
      "The graph at the bottom shows each lane; **Copy graph** or the Word / PowerPoint / Excel "
      "buttons next to it take it into your documents.", "grp_bands"),
     ("4  Marker",

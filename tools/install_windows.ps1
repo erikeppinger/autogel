@@ -6,12 +6,14 @@
 #  4. writes an uninstaller (Uninstall autogel.bat) into the install folder
 #
 # Options (for IT / testing):  -InstallDir <folder>   -NoShortcut   -Yes (no questions)
-#                              -WithAI (also the optional AI second opinion, onnxruntime ~17 MB)
+#                              -WithoutAI (leave out the AI second opinion, onnxruntime ~17 MB;
+#                              it is installed by default; -WithAI is still accepted)
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "autogel"),
     [switch]$NoShortcut,
     [switch]$Yes,
-    [switch]$WithAI
+    [switch]$WithAI,
+    [switch]$WithoutAI
 )
 $ErrorActionPreference = "Stop"
 $Source = Split-Path -Parent $PSScriptRoot          # the autogel folder (contains pyproject.toml)
@@ -80,7 +82,7 @@ if (-not (Test-Path (Join-Path $venv "Scripts\python.exe"))) {
 $vpy = Join-Path $venv "Scripts\python.exe"
 Say "Installing autogel and its viewer (napari) - this downloads ~300 MB and takes a few minutes ..." Cyan
 & $vpy -m pip install --upgrade pip --quiet --disable-pip-version-check
-$extras = if ($WithAI) { "gui,ai" } else { "gui" }
+$extras = if ($WithoutAI) { "gui" } else { "gui,ai" }
 & $vpy -m pip install --quiet --disable-pip-version-check "$Source[$extras]"
 if ($LASTEXITCODE -ne 0) { Say "Installation failed (see messages above). Check the internet connection / proxy." Red; exit 1 }
 & $vpy -c "import autogel, napari; print('autogel', autogel.__version__, '| napari', napari.__version__)"

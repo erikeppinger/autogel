@@ -456,8 +456,8 @@ def load_gel(path: str, orientation: dict | None = None, invert: bool | None = N
     mask = apply_orientation(sat_mask, o)
     n_sat = int(sat_mask.sum())
     if n_sat:
-        warnings.append(f"{n_sat} saturated pixels (level: {sat_note}). "
-                        "Bands containing them are flagged and their intensity is underestimated.")
+        warnings.append(f"{n_sat} overexposed (saturated) pixels, shown as red dots (level: {sat_note}). "
+                        "Bands containing them are red in Results and their amount is underestimated.")
     g = GelImage(data=data, raw_max=mask, path=path, dtype=dtype,
                  saturation_level=sat, warnings=warnings, orientation=o, raw_shape=raw_shape, reduced=f,
                  info=image_info(path))
