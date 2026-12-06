@@ -1,0 +1,26 @@
+name: tests
+# Runs the whole test suite on every push and pull request, so a change can't reach users
+# untested. Includes the ladder library tests (a typo in a ladder file would otherwise reach
+# users via "Update library from GitHub"), which is why this file used to be ladders.yml.
+#
+# Plain "pip install -e ." - no napari and no lab share on the runner - so the tests that need
+# those skip themselves: tests/test_gui.py (napari), tests/test_models.py (the AI extra) and
+# tests/test_real_gels.py (the example gels). The installer workflow covers the GUI tests, with
+# a virtual screen.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e . pytest
+      - run: pytest -q -rs
