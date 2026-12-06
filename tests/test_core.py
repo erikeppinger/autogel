@@ -1113,3 +1113,37 @@ def test_set_well_moves_the_start_and_stays_inside_the_gel(tmp_path):
     ga.set_well(0, 0, -50)
     assert all(l.origin == 0 for l in ga.lanes)
     ga.set_well(5, 5, 100)                                # no such gel: nothing happens
+
+
+def test_methods_text_states_what_was_done(gel, tmp_path):
+    """The methods paragraph: the numbers autogel used, hand edits only when there were any,
+    and it lands in the export and the report."""
+    from autogel import __version__
+    from autogel.methods import methods_text
+    ga = run(gel, n_lanes=10)
+    ga.set_marker([1, 10], sizes=SIZES, masses=[10.0] * len(SIZES))
+    df = ga.quantify()
+    t = methods_text(ga, df)
+    assert f"autogel {__version__}" in t and "gel.tif" in t
+    assert "autogel detected 10 lanes automatically." in t
+    assert f"In total, {len(ga.bands)} bands were measured." in t
+    assert "lanes 1 and 10" in t and "PCHIP" in t and "interpolated between the marker lanes" in t
+    assert f"fitted to {ga.mass_fit['n']} unsaturated ladder bands" in t
+    # nothing that did not happen
+    for absent in ("by hand", "GelGenie", "saturated pixels", "normalised", "Fold changes", "rotated",
+                   "gel area marked"):
+        assert absent not in t, absent
+    # hand edits are mentioned once they happened: a deleted band, then a drawn one
+    ga.set_bands(ga.bands[:-1], reason="edited in viewer")
+    assert "(checked and corrected by hand)" in methods_text(ga, ga.quantify())
+    b = ga.bands[3]
+    ga.set_bands(ga.bands[:3] + [ga.band_for(b.lane, b.y0 - 2, b.y1 + 2, source="user")] + ga.bands[4:],
+                 reason="edited in viewer")
+    ga.set_well(0, 0, ga.lanes[0].origin + 3)
+    t2 = methods_text(ga, ga.quantify())
+    assert "1 added or adjusted by hand" in t2 and "wells was placed by hand" in t2
+    out = export_all(ga, str(tmp_path / "out"))
+    with open(os.path.join(out, "gel_methods.txt"), encoding="utf-8") as f:
+        assert f.read().strip() == methods_text(ga, ga.quantify())
+    with open(os.path.join(out, "gel_report.md"), encoding="utf-8") as f:
+        assert "## Methods (ready to paste)" in f.read()

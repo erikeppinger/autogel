@@ -15,6 +15,7 @@ from matplotlib.backends.backend_pdf import PdfPages  # noqa: E402
 from .analysis import GelAnalysis  # noqa: E402
 from .compare import group_matrix  # noqa: E402
 from .labels import declutter, plan_labels  # noqa: E402
+from .methods import methods_text  # noqa: E402
 from .report import describe, write_jsonl, write_report_md  # noqa: E402
 
 
@@ -198,6 +199,8 @@ def export_all(ga: GelAnalysis, out_dir: str | None = None) -> str:
 
     annotated_image(ga, os.path.join(out_dir, f"{stem}_annotated.png"), df)
     write_log_txt(ga, os.path.join(out_dir, f"{stem}_log.txt"))
+    with open(os.path.join(out_dir, f"{stem}_methods.txt"), "w", encoding="utf-8") as f:
+        f.write(methods_text(ga, df) + "\n")
     write_jsonl(ga, os.path.join(out_dir, f"{stem}_log.jsonl"))
     ga.save_session(os.path.join(out_dir, f"{stem}_session.json"))
     files = sorted(f for f in os.listdir(out_dir) if f.startswith(stem + "_") and not f.endswith("_report.md"))

@@ -712,6 +712,13 @@ class AutogelWidget(QWidget):
         b.clicked.connect(self.save_session)
         row.addWidget(b)
         f.addLayout(row)
+        b = QPushButton("Copy methods text")
+        b.setToolTip("A paragraph for your lab book, thesis or paper describing how this gel was "
+                     "analysed: the settings and numbers autogel actually used, and what you changed "
+                     "by hand. Paste it with Ctrl+V and adjust the wording as you like.")
+        b.clicked.connect(lambda: self.copy_methods())
+        self.btn_methods = b
+        f.addWidget(b)
         b = QPushButton("Batch: more gels with these settings…")
         b.setToolTip("Analyse many images with this gel's settings (lanes, gel rows, ladder, marker "
                      "lanes, size range, detection). Each gel gets its own export and session; "
@@ -1851,6 +1858,28 @@ class AutogelWidget(QWidget):
                 return True
             time.sleep(0.1)
         return False
+
+    def copy_methods(self) -> str | None:
+        """The methods paragraph on the clipboard, as plain text."""
+        if not self._need():
+            return None
+        from qtpy.QtWidgets import QApplication
+
+        from .methods import methods_text
+        text = methods_text(self.ga, self.df)
+        cb = QApplication.clipboard()
+        for _ in range(8):                    # another program may hold the clipboard (see above)
+            cb.setText(text)
+            QApplication.processEvents()
+            if cb.text() == text:
+                break
+        else:
+            self._clipboard_failed()
+            return None
+        msg = ("Methods text copied: paste it with Ctrl+V (⌘V on a Mac). It is also saved as "
+               "*_methods.txt with Export.")
+        self.lbl_status.setText("✔ " + msg)
+        return text
 
     def _clipboard_failed(self):
         msg = ("Could not copy: another program is using the clipboard right now. "

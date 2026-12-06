@@ -112,6 +112,33 @@ replayable log.
 
 ## 6. Change log
 
+### 0.5.3.dev1 – 2026-12-06 – branch `develop`: methods paragraph; a local vision model tested
+- **Question (user):** can Ollama or a bigger model improve the AI part, e.g. by passing its
+  weights to autogel's model? Weights cannot move between a chat/vision model and GelGenie's
+  U-Net (different architecture and task); a big model could only teach a small one by labelling
+  pictures, and those labels would have to beat our 95 hand-outlined gels. Tested to be sure:
+  **qwen2.5vl:7b** (6 GB, local, RTX laptop GPU) on 3 benchmark gels (one per subset), scored
+  like the benchmark but a box had to be about one lane wide / one band tall (the model drew
+  boxes across all lanes or around whole gels, which the plain rule counted as hits):
+
+  | | autogel | model, whole picture | model, one lane at a time |
+  |---|---|---|---|
+  | bands found (recall) | 0.97 | 0.31 | 0.04 |
+  | boxes on a band (precision) | 0.77 | 0.17 | 0.19 |
+  | lane count right | – | 0 of 3 | – |
+  | time per gel | < 2 s | 13–80 s | 2 min – 70 min |
+
+  The model drew evenly spaced boxes (a pattern, not bands). Not used; model removed again.
+- **Methods paragraph** (user's pick among the ideas that need no model on users' computers):
+  `autogel/methods.py` writes a few sentences from the analysis itself with fixed sentences,
+  so every number is the one used and steps that did not happen are not mentioned (picture and
+  version, turning, gel area, lanes and hand changes, well line, profile width and background,
+  detection and peak fit, AI second opinion, ladder and size interpolation, mass curve with its
+  error, normalisation, saturated bands). **Copy methods text** in step 5, `<gel>_methods.txt`
+  in the export and a *Methods* section in the report. No lanes or no bands: it says so and
+  stops. Tests: the paragraph's facts and the export (core), the real button and the clipboard
+  (GUI).
+
 ### 0.5.3.dev0 – 2026-12-03 – branch `develop`: a colleague's first test (example gel)
 A colleague tested 0.5.2 on an example gel (6 lanes, tall outlined wells, dark space above and
 below the gel, overexposed ladder) and wrote down what confused them. Point by point:

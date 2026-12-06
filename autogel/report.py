@@ -228,6 +228,10 @@ def write_report_md(ga, df, path: str, files: list[str] | None = None):
                  f"±{mf.get('typical_error', float('nan')):.0%}, R² = {mf['r2']:.3f}, n = {mf['n']} "
                  f"unsaturated ladder bands, range {mf['min']:.0f}–{mf['max']:.0f} {mf['unit']}.\n")
 
+    from .methods import methods_text
+    L.append("\n## Methods (ready to paste)\n")
+    L.append(methods_text(ga, df) + "\n")
+
     L.append("\n## Steps\n")
     rows = []
     for e, n in condensed(ga.log):

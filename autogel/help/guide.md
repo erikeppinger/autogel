@@ -141,6 +141,10 @@ also share it so it is included for everyone.
   - a table with every band (lane, size, amount, brightness) that opens in Excel
   - the picture with lanes and bands drawn on it
   - a short report of everything that was done, so you can repeat it later
+  - a ready-made methods paragraph (see below)
+- **Copy methods text** puts a paragraph on the clipboard that describes how this gel was
+  analysed, for your lab book, thesis or paper. It uses the settings and numbers autogel really
+  used and mentions what you changed by hand. Paste it with Ctrl+V and adjust the wording.
 - **Save session…** keeps your work including all corrections, so you can open it again with
   **Open session…**.
 - **Batch** analyses more pictures with the same settings. Every picture gets the same number

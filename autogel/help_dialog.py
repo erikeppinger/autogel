@@ -161,7 +161,9 @@ TOUR = [
      "Not sure which ladder? Try **Suggest ladder**.", "grp_marker"),
     ("5  Results",
      "**Export…** saves a table for Excel, the picture with all boxes, and a report of every step. "
-     "**Save session…** keeps your work so you can continue later.\n\n**Batch** analyses more "
+     "**Copy methods text** gives you a paragraph for your lab book or paper describing how the gel "
+     "was analysed. **Save session…** keeps your work so you can continue later.\n\n**Batch** "
+     "analyses more "
      "pictures; with a **sample sheet** each gel can have its own layout.", "grp_results"),
     ("6  Figure",
      "For your lab book or a talk: add **texts** and **arrows**, drag the lane names where you "

@@ -527,6 +527,7 @@ On simulated gels:
 | `<gel>_autogel.xlsx` | all tables plus the log in one workbook |
 | `<gel>_report.md` | **lab-book report** (see below) |
 | `<gel>_log.txt` | one readable line per step, with the raw settings |
+| `<gel>_methods.txt` | a **methods paragraph** ready to paste (also **Copy methods text** in step 5, and in the report) |
 | `<gel>_log.jsonl` | the same log, machine-readable (one JSON object per line) |
 | `<gel>_session.json` | complete state for exact replay |
 
@@ -541,6 +542,18 @@ convert it to Word or PDF with any Markdown tool. It contains:
   into one line
 - per lane: name, number of bands, sizes, total intensity, total ng, saturated bands
 - all warnings and a list of the exported files
+- a methods paragraph ready to paste (below)
+
+**Methods paragraph (`<gel>_methods.txt`, button *Copy methods text*).** A few sentences for a
+lab book, thesis or paper, written from the analysis itself with fixed sentences (no language
+model, so no invented numbers). It names the picture and autogel's version; turning, a hand-drawn
+gel area, the number of lanes and whether lanes, wells or bands were changed by hand; the
+profile width and background; band detection and the peak fit for touching bands; the AI
+second opinion if it was used; the ladder, the marker lanes and how sizes are read (PCHIP
+interpolation of log size; between two marker lanes each ladder band's position is
+interpolated); the mass curve with its number of ladder bands and typical error;
+normalisation and fold change if set; and how many bands are saturated. Steps that did not
+happen are not mentioned.
 
 Example lines:
 

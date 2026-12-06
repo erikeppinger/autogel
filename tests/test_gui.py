@@ -1404,3 +1404,19 @@ def test_red_rows_are_explained(ui):
     w.df["saturated"] = False
     w._fill_table()
     assert not w.lbl_table_legend.isVisibleTo(w)
+
+
+def test_copy_methods_text(ui):
+    """'Copy methods text' puts the methods paragraph on the clipboard as plain text."""
+    w, v, msgs, _ = ui
+    from qtpy.QtWidgets import QApplication, QPushButton
+    ready(w)
+    btns = {b.text(): b for b in w.findChildren(QPushButton)}
+    QApplication.clipboard().clear()
+    btns["Copy methods text"].click()
+    pump(0.3)
+    text = QApplication.clipboard().text()
+    from autogel.methods import methods_text
+    assert text == methods_text(w.ga, w.df)
+    assert "autogel detected 10 lanes automatically" in text and "lanes 1 and 10" in text
+    assert "Methods text copied" in w.lbl_status.text()
