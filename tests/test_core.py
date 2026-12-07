@@ -1125,6 +1125,12 @@ def test_methods_text_states_what_was_done(gel, tmp_path):
     df = ga.quantify()
     t = methods_text(ga, df)
     assert f"autogel {__version__}" in t and "gel.tif" in t
+    import platform
+
+    import scipy
+    import skimage
+    assert (f"Calculations used Python {platform.python_version()} with NumPy {np.__version__}, "
+            f"SciPy {scipy.__version__} and scikit-image {skimage.__version__}.") in t
     assert "autogel detected 10 lanes automatically." in t
     assert f"In total, {len(ga.bands)} bands were measured." in t
     assert "lanes 1 and 10" in t and "PCHIP" in t and "interpolated between the marker lanes" in t
@@ -1147,3 +1153,27 @@ def test_methods_text_states_what_was_done(gel, tmp_path):
         assert f.read().strip() == methods_text(ga, ga.quantify())
     with open(os.path.join(out, "gel_report.md"), encoding="utf-8") as f:
         assert "## Methods (ready to paste)" in f.read()
+
+
+def test_methods_text_library_versions(gel, monkeypatch):
+    """The versions that computed the numbers are named; one that cannot be read is left out
+    rather than guessed, and onnxruntime appears only with the AI second opinion."""
+    import platform
+
+    from autogel import methods
+    ga = run(gel, n_lanes=10)
+    known = {"numpy": "1.0", "scipy": "2.0", "skimage": "3.0", "onnxruntime": "4.0"}
+    monkeypatch.setattr(methods, "_version", lambda m: known.get(m))
+    t = methods.methods_text(ga, ga.quantify())
+    assert "with NumPy 1.0, SciPy 2.0 and scikit-image 3.0." in t
+    assert "onnxruntime" not in t                         # no AI step, no onnxruntime
+    known.pop("scipy")
+    assert "with NumPy 1.0 and scikit-image 3.0." in methods.methods_text(ga, ga.quantify())
+    known.clear()
+    t = methods.methods_text(ga, ga.quantify())
+    assert f"Calculations used Python {platform.python_version()}." in t and "NumPy" not in t
+    # with the AI second opinion: its runtime's version, when it can be read
+    ga.log.append({"step": "ai_review", "params": {}})
+    assert "run locally." in methods.methods_text(ga, ga.quantify())
+    known["onnxruntime"] = "4.0"
+    assert "run locally with onnxruntime 4.0." in methods.methods_text(ga, ga.quantify())

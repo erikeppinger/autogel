@@ -112,6 +112,18 @@ replayable log.
 
 ## 6. Change log
 
+### 0.5.3.dev2 – 2026-12-07 – branch `develop`: library versions in the methods paragraph
+- **Methods paragraph names the versions that computed the numbers.** A second sentence,
+  "Calculations used Python … with NumPy …, SciPy … and scikit-image …", and the AI sentence
+  adds "with onnxruntime …" when the second opinion was used. Only these: they compute the
+  numbers; pandas and matplotlib only tabulate and draw. A version that cannot be read is left
+  out, not guessed. Why: the paragraph named autogel's version but not the libraries under it,
+  so a published number could not be reproduced exactly if a new SciPy or scikit-image release
+  moved it. Recording the versions was preferred to pinning them (users install autogel next to
+  their own packages). Like autogel's own version, these are the versions running when the
+  text is written. Tests: the exact sentence; a missing version; onnxruntime only with the AI
+  step (core); the break test (the new tests fail on the old code).
+
 ### 0.5.3.dev1 – 2026-12-06 – branch `develop`: methods paragraph; a local vision model tested
 - **Question (user):** can Ollama or a bigger model improve the AI part, e.g. by passing its
   weights to autogel's model? Weights cannot move between a chat/vision model and GelGenie's
