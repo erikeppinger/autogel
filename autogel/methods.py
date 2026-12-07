@@ -5,7 +5,9 @@ every number in it is the one autogel used, and a step that did not happen is no
 """
 from __future__ import annotations
 
+import importlib
 import os
+import platform
 
 from . import __version__
 
@@ -19,9 +21,30 @@ def _num(n: int, one: str, many: str | None = None) -> str:
     return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
+# the libraries that compute the numbers (pandas and matplotlib only tabulate and draw)
+_LIBS = (("NumPy", "numpy"), ("SciPy", "scipy"), ("scikit-image", "skimage"))
+
+
+def _version(module: str) -> str | None:
+    """Version of a library as it runs here; None when it cannot be told."""
+    try:
+        return str(importlib.import_module(module).__version__)
+    except Exception:
+        return None
+
+
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _libraries_sentence() -> str:
+    libs = [f"{name} {v}" for name, mod in _LIBS if (v := _version(mod))]
+    return f"Calculations used Python {platform.python_version()}" + (
+        " with " + _and(libs) if libs else "") + "."
+
+
 def _lanes_list(lanes: list[int]) -> str:
-    lanes = [str(x) for x in lanes]
-    return lanes[0] if len(lanes) == 1 else ", ".join(lanes[:-1]) + " and " + lanes[-1]
+    return _and([str(x) for x in lanes])
 
 
 def methods_text(ga, df=None) -> str:
@@ -39,6 +62,7 @@ def methods_text(ga, df=None) -> str:
     if any(c.isalpha() for c in str(info.get("exposure", ""))):     # only with its unit
         bits += f", exposure {info['exposure']}"
     S.append(f"The gel image ({bits}) was analysed with autogel {__version__} ({REPO_URL}).")
+    S.append(_libraries_sentence())
 
     turn = []
     if o.get("rot90_k"):
@@ -90,8 +114,10 @@ def methods_text(ga, df=None) -> str:
     S.append(f"In total, {_num(len(ga.bands), 'band')} {'was' if len(ga.bands) == 1 else 'were'} measured"
              + (" (" + ", ".join(tail) + ")" if tail else "") + ".")
     if "ai_review" in steps:
+        ort = _version("onnxruntime")
         S.append("The bands were checked against the GelGenie band-segmentation network "
-                 "(Aquilina et al., Nature Communications 2025), run locally.")
+                 "(Aquilina et al., Nature Communications 2025), run locally"
+                 + (f" with onnxruntime {ort}" if ort else "") + ".")
 
     if ga.calibrations:
         marker = _lanes_list([c.lane + 1 for c in ga.calibrations])

@@ -546,8 +546,9 @@ convert it to Word or PDF with any Markdown tool. It contains:
 
 **Methods paragraph (`<gel>_methods.txt`, button *Copy methods text*).** A few sentences for a
 lab book, thesis or paper, written from the analysis itself with fixed sentences (no language
-model, so no invented numbers). It names the picture and autogel's version; turning, a hand-drawn
-gel area, the number of lanes and whether lanes, wells or bands were changed by hand; the
+model, so no invented numbers). It names the picture and autogel's version, and the versions of
+Python, NumPy, SciPy and scikit-image that did the calculations (plus onnxruntime when the AI
+second opinion was used), so the numbers can be reproduced; turning, a hand-drawn gel area, the number of lanes and whether lanes, wells or bands were changed by hand; the
 profile width and background; band detection and the peak fit for touching bands; the AI
 second opinion if it was used; the ladder, the marker lanes and how sizes are read (PCHIP
 interpolation of log size; between two marker lanes each ladder band's position is
